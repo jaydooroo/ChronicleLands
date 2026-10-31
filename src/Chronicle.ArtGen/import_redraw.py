@@ -100,10 +100,10 @@ class Sheet:
 
     def put_row(self, row, race, files):
         """
-        Places an animation row, one file per column. The frames share one scale and stay where they are relative to
-        each other, matched to the old row as a whole, so a figure doesn't jitter from frame to frame.
+        Places an animation row, one file (or image) per column. The frames share one scale and stay where they are
+        relative to each other, matched to the old row as a whole, so a figure doesn't jitter from frame to frame.
         """
-        ims = [Image.open(os.path.join(SRC, f)).convert('RGBA') for f in files]
+        ims = [f if isinstance(f, Image.Image) else Image.open(os.path.join(SRC, f)).convert('RGBA') for f in files]
         union = content_box(*ims)
         ims = [im.crop(union) for im in ims]
         frames = len(files)
@@ -145,6 +145,39 @@ class Sheet:
                 'cell': [self.hw, self.hh], 'density': DENSITY}
 
 
+def animate(pose):
+    """
+    Walk, wind-up and strike frames from a single standing pose: the legs swing by shearing the lower body to and fro
+    while the figure bobs; the wind-up leans back and the strike lunges forward, pivoting on the feet.
+    """
+    pose = pose.crop(pose.getbbox())
+    pad, side = pose.height // 4, pose.height // 2  # room for the lean and the lunge
+    base = Image.new('RGBA', (pose.width + 2 * side, pose.height + pad), (0, 0, 0, 0))
+    base.alpha_composite(pose, (side, pad))
+    w, h = base.size
+    hip = pad + int(pose.height * 0.68)  # where the legs start
+    step = max(1, pose.width // 14)
+    bob = max(1, pose.height // 40)
+
+    def walk(swing, lift):
+        out = Image.new('RGBA', base.size, (0, 0, 0, 0))
+        out.alpha_composite(base.crop((0, 0, w, hip)), (0, -lift))
+        # Each leg row slides further the lower it is, so the feet swing while the hips stay put.
+        for y in range(hip, h):
+            dx = round(swing * (y - hip) / max(1, h - 1 - hip))
+            out.alpha_composite(base.crop((0, y, w, y + 1)), (dx, y - lift))
+        return out
+
+    def lean(degrees, forward):
+        foot = (w / 2, h - 1)
+        out = base.rotate(degrees, resample=Image.BICUBIC, center=foot)
+        moved = Image.new('RGBA', base.size, (0, 0, 0, 0))
+        moved.alpha_composite(out, (forward, 0))
+        return moved
+
+    return [walk(step, 0), walk(0, bob), walk(-step, 0), walk(0, bob), lean(9, -step), lean(-13, 2 * step)]
+
+
 def main():
     sheets = {}
 
@@ -184,17 +217,19 @@ def main():
         ca.put(0, r, race, f'settlement-props/{race}-cart.png', old_row=0)
     sheets['cart'] = ca
 
-    # People: rows are race × gear tier × role, columns walk0–3, wind-up, strike. The drawn soldiers and generals wear
-    # about the second tier's kit, so they serve the first two tiers; later tiers are left empty and the game keeps
-    # drawing its generated figures for them. Villagers look the same in every era.
+    # People: rows are race × gear tier × role, columns walk0–3, wind-up, strike. The animated soldiers and generals
+    # wear about the second tier's kit, so they serve the first two tiers. The later tiers' kit was drawn as single
+    # standing poses, which animate() brings to life. Villagers look the same in every era.
     frames = ['walk0', 'walk1', 'walk2', 'walk3', 'windup', 'strike']
     pe = Sheet('people', 6, 48, 14, 15, cloth=PEOPLE_HUES)
     for r, race in enumerate(RACES):
         for tier in range(4):
             for k, role in enumerate(['villager', 'soldier', 'general']):
                 if role != 'villager' and tier > 1:
-                    continue
-                pe.put_row((r * 4 + tier) * 3 + k, race, [f'{race}/{race}-{role}-{f}.png' for f in frames])
+                    pose = Image.open(os.path.join(SRC, f'gear/{race}-tier{tier}-{role}.png')).convert('RGBA')
+                    pe.put_row((r * 4 + tier) * 3 + k, race, animate(pose))
+                else:
+                    pe.put_row((r * 4 + tier) * 3 + k, race, [f'{race}/{race}-{role}-{f}.png' for f in frames])
     sheets['people'] = pe
 
     atlas_path = os.path.join(ART, 'atlas.json')
