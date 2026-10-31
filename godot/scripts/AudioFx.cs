@@ -81,6 +81,7 @@ public partial class AudioFx : Node
     public void OnCue(VisualCue cue)
     {
         if (cue.Kind == CueKind.Battle) Play("clash", -12, 0.18);
+        else if (cue.Kind == CueKind.Death) Play("clash", -18, 0.12);
     }
 
     // ---------------------------------------------------------------- synthesis

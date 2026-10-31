@@ -12,6 +12,7 @@ public sealed class SaveGame
     public int Version { get; set; } = 1;
     public ulong Seed { get; set; }
     public int Tick { get; set; }
+    public long Rounds { get; set; } = -1;
     public List<GodCommand> Commands { get; set; } = [];
     public ulong StateHash { get; set; }
 
@@ -21,6 +22,7 @@ public sealed class SaveGame
     {
         Seed = w.Seed,
         Tick = w.Tick,
+        Rounds = w.RoundCount,
         Commands = [.. w.CommandLog],
         StateHash = w.StateHash(),
     };
@@ -33,7 +35,7 @@ public sealed class SaveGame
     /// <summary>Rebuilds the world. Throws if the replay does not land on the saved state.</summary>
     public World Load(GameData data)
     {
-        var w = World.Replay(data, Seed, Commands, Tick);
+        var w = World.Replay(data, Seed, Commands, Tick, Rounds);
         if (StateHash != 0 && w.StateHash() != StateHash)
             throw new InvalidDataException("This save was made with different rules or a different build; the replay diverged.");
         return w;

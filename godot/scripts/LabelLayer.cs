@@ -64,7 +64,7 @@ public partial class LabelLayer : Node2D
         foreach (var a in World.Armies)
         {
             if (a.Dead) continue;
-            var head = new Vector2(Mathf.Lerp(a.PrevX, a.X, Map.Frac) + 0.5f, Mathf.Lerp(a.PrevY, a.Y, Map.Frac) + 0.5f) * MapView.TS;
+            var head = new Vector2(Mathf.Lerp(a.PrevFx, a.Fx, Map.Frac), Mathf.Lerp(a.PrevFy, a.Fy, Map.Frac)) * MapView.TS;
             var top = ToScreen(head, view) + new Vector2(0, -uz * 4.5f - 6);
             if (top.X < -80 || top.Y < -20 || top.X > view.X + 80 || top.Y > view.Y + 20) continue;
             var (state, color) = a.State switch

@@ -6,15 +6,13 @@ namespace Chronicle.Sim;
 
 /// <summary>
 /// Armies on the map. Attackers march on the war's goal cities; defenders hold a line just in front of the threatened city.
-/// Armies that meet trade losses month after month until one side falls below about half its strength and breaks.
-/// A siege fills a progress bar; the city falls when it is full.
+/// The fighting itself is soldier by soldier (see Soldiers.cs); here each month the armies take their orders, an army
+/// that has lost more than half its men breaks, and a besieger keeps the city's garrison on its walls until none remain.
 /// </summary>
 public sealed partial class World
 {
     const int MaxMarch = 90;
     const double BreakPoint = 0.45;
-    /// <summary>Monthly losses at a siege, as a share of the other side's power: besiegers hitting the walls, and the garrison shooting back.</summary>
-    const double SiegeLoss = 0.08, GarrisonLoss = 0.06;
 
     bool Passable(int t, int era) => t >= (int)Terrain.Sand || (t == (int)Terrain.Shallow && era >= 3) || (t == (int)Terrain.Deep && era >= 5);
 
@@ -105,9 +103,17 @@ public sealed partial class World
         if (home == null || path == null) { a.Dead = true; return; }
         a.Home = home.Id;
         a.State = state;
+        SetPath(a, path);
+    }
+
+    static void SetPath(Army a, int[] path)
+    {
         a.Path = path;
         a.PathIndex = 0;
+        a.Progress = 0;
     }
+
+    static bool AtPathEnd(Army a) => a.PathIndex >= a.Path.Length - 1;
 
     War? RootWar(int a, int b)
     {
@@ -127,8 +133,7 @@ public sealed partial class World
             .OrderBy(c => (c!.X - a.X) * (c.X - a.X) + (c.Y - a.Y) * (c.Y - a.Y)).FirstOrDefault();
         var path = goal != null ? PathTo(a.X, a.Y, Idx(goal.X, goal.Y), n.Era) : PathToEnemy(a.X, a.Y, n);
         if (path == null || path.Length > MaxMarch) return false;
-        a.Path = path;
-        a.PathIndex = 0;
+        SetPath(a, path);
         a.Target = CityAt[path[^1]];
         a.State = ArmyState.March;
         return true;
@@ -148,8 +153,7 @@ public sealed partial class World
         int post = approach != null && approach.Length > 2 ? approach[Math.Min(2, approach.Length - 2)] : Idx(city.X, city.Y);
         var path = PathTo(a.X, a.Y, post, n.Era);
         if (path == null) return false;
-        a.Path = path;
-        a.PathIndex = 0;
+        SetPath(a, path);
         a.Target = city.Id;
         a.State = ArmyState.Defend;
         return true;
@@ -176,19 +180,21 @@ public sealed partial class World
                 double str = src.Pop * 0.25 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (horde ? 1.3 : 1);
                 src.Pop *= 0.88;
                 int general = Rng.Chance(0.3) ? AddPerson(GenName(n.Race, 2), "장군", n.Id) : -1;
-                var army = new Army
-                {
-                    Id = nextArmyId++, Nation = n.Id, Enemy = enemy.Id, X = src.X, Y = src.Y, PrevX = src.X, PrevY = src.Y,
-                    Str = str, InitialStr = str, Path = [Idx(src.X, src.Y)], Target = -1, General = general, Home = src.Id,
-                };
+                var army = NewArmy(n, enemy.Id, src, str, ArmyState.March, general);
                 bool ok = side == w.A ? OrderAttack(army) : OrderDefend(army);
-                if (!ok) { src.Pop += str * 0.06; continue; }
+                if (!ok)
+                {
+                    src.Pop += str * 0.06;
+                    foreach (var s in army.Soldiers) s.Dead = true;
+                    Soldiers.RemoveAll(s => s.Dead);
+                    continue;
+                }
                 Armies.Add(army);
             }
         }
     }
 
-    // ---------------------------------------------------------------- monthly movement and combat
+    // ---------------------------------------------------------------- monthly orders
 
     void MoveArmies()
     {
@@ -205,8 +211,7 @@ public sealed partial class World
                     // Walking home; on arrival the soldiers rejoin the city.
                     var home = CityById(a.Home);
                     if (home == null || home.Nation != a.Nation) { SendHome(a, a.State); if (a.Dead) continue; home = CityById(a.Home)!; }
-                    if (a.PathIndex < a.Path.Length - 1) Advance(a);
-                    else { home.Pop += a.Str * 0.06; a.Dead = true; }
+                    if (AtPathEnd(a)) { home.Pop += a.Str * 0.06; a.Dead = true; }
                     continue;
                 }
                 case ArmyState.Muster:
@@ -219,19 +224,16 @@ public sealed partial class World
 
             if (!AtWar(a.Nation, a.Enemy)) { SendHome(a, ArmyState.Return); continue; }
 
-            // Fight whatever enemy stands next to us; engaged armies hold their ground this month.
-            if (a.EngagedTick != Tick)
-                foreach (var b in Armies)
-                {
-                    if (b.Dead || b == a || b.EngagedTick == Tick || b.State is ArmyState.Return or ArmyState.Muster) continue;
-                    if (Math.Abs(b.X - a.X) <= 1 && Math.Abs(b.Y - a.Y) <= 1 && AtWar(a.Nation, b.Nation)) { Engage(a, b); break; }
-                }
-            if (a.Dead || a.State == ArmyState.Retreat || a.EngagedTick == Tick) continue;
+            // Locked in battle with another army: hold on, or break once more than half the men have fallen.
+            if (a.Foe >= 0)
+            {
+                if (a.Str < a.InitialStr * BreakPoint) Break(a, Armies.FirstOrDefault(b => b.Id == a.Foe && !b.Dead));
+                continue;
+            }
 
             if (a.State == ArmyState.Defend)
             {
-                if (a.PathIndex < a.Path.Length - 1) Advance(a);
-                else if (CityById(a.Target) is not { } held || held.Nation != a.Nation) OrderAttack(a); // the city fell: try to retake it
+                if (AtPathEnd(a) && (CityById(a.Target) is not { } held || held.Nation != a.Nation)) OrderAttack(a); // the city fell: try to retake it
                 continue;
             }
 
@@ -241,8 +243,8 @@ public sealed partial class World
                 if (!OrderAttack(a)) { SendHome(a, ArmyState.Return); continue; }
                 target = CityById(a.Target)!;
             }
-            if (a.PathIndex < a.Path.Length - 1) { a.State = ArmyState.March; Advance(a); }
-            else { a.State = ArmyState.Siege; SiegeStep(a, target); }
+            if (!AtPathEnd(a)) a.State = ArmyState.March;
+            else { a.State = ArmyState.Siege; SiegeMonth(a, target); }
         }
 
         foreach (var a in Armies)
@@ -253,10 +255,11 @@ public sealed partial class World
         }
         Armies.RemoveAll(a => a.Dead);
 
-        // Garrisons are recruited back up to strength once the besiegers leave.
+        // Garrisons come off the walls when the besiegers leave, and are recruited back up to strength.
         foreach (var c in Cities)
         {
             if (Tick - c.SiegeTick <= 1) continue;
+            if (garrisons.ContainsKey(c.Id)) StandDownWalls(c);
             double cap = GarrisonCap(c);
             c.Garrison = c.Garrison < 0 ? cap : c.Garrison + (cap - c.Garrison) * 0.04;
         }
@@ -266,67 +269,37 @@ public sealed partial class World
     public double GarrisonCap(City c)
     {
         var n = Nations[c.Nation];
-        return Math.Max(1, c.Pop * 0.16 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (n.Capital == c.Id ? 1.4 : 1));
+        return Math.Max(1, c.Pop * 0.13 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (n.Capital == c.Id ? 1.4 : 1));
     }
 
-    /// <summary>How much each defender on the walls is worth: walls, high ground (stonekin fortresses most of all) and home terrain.</summary>
-    double WallBonus(City c, Army attacker)
+    /// <summary>How much harder a defender on the walls is to kill: walls, high ground (stonekin fortresses most of all) and home terrain.</summary>
+    double WallBonus(City c, int attacker)
     {
         var defender = Nations[c.Nation];
         var t = (Terrain)Terr[Idx(c.X, c.Y)];
         double fort = t is Terrain.Hills or Terrain.Mountain ? (RaceOf(defender).Key == "stonekin" ? 1.7 : 1.15) : 1;
-        return 1.3 * fort * RaceOf(defender).TerrainMod[(int)t] * (RaceOf(Nations[attacker.Nation]).Key == "tusk" ? 1.2 : 1);
+        return 1.15 * fort * RaceOf(defender).TerrainMod[(int)t] * (RaceOf(Nations[attacker]).Key == "tusk" ? 1.2 : 1);
     }
 
-    void Advance(Army a)
+    /// <summary>
+    /// A month camped before a city: the garrison mans the walls and the soldiers fight it out round by round.
+    /// The city falls when its last defender does (see <see cref="BuryTheDead"/>); a besieger worn down too far gives up.
+    /// </summary>
+    void SiegeMonth(Army a, City target)
     {
-        a.PathIndex = Math.Min(a.Path.Length - 1, a.PathIndex + (Nations[a.Nation].Era >= 4 ? 2 : 1));
-        int i = a.Path[a.PathIndex];
-        a.X = i % W;
-        a.Y = i / W;
-    }
-
-    double FieldPower(Army a)
-    {
-        int t = Idx(a.X, a.Y);
-        double p = a.Str * RaceOf(Nations[a.Nation]).TerrainMod[Terr[t]];
-        if (Owner[t] == a.Nation) p *= 1.1;
-        if (a.State == ArmyState.Defend) p *= 1.25; // dug in
-        return p * (0.85 + Rng.NextDouble() * 0.3);
-    }
-
-    /// <summary>One month of fighting between two armies: both bleed; one that drops below its break point gives way.</summary>
-    void Engage(Army a, Army b)
-    {
-        var w = WarBetween(a.Nation, b.Nation);
-        double pa = FieldPower(a), pb = FieldPower(b);
-        double lossA = Math.Min(a.Str, pb * 0.07), lossB = Math.Min(b.Str, pa * 0.07);
-        a.Str -= lossA;
-        b.Str -= lossB;
-        a.EngagedTick = b.EngagedTick = Tick;
-        if (w != null) w.Dead += (lossA + lossB) * 10;
-        AddScore(RootWar(a.Nation, b.Nation), a.Nation, (lossB - lossA) / Math.Max(1, a.InitialStr + b.InitialStr) * 30);
-        var (front, back) = pa >= pb ? (a, b) : (b, a);
-        Cues.Add(new VisualCue(CueKind.Battle, (a.X + b.X) / 2, (a.Y + b.Y) / 2, NationA: front.Nation, NationB: back.Nation, Size: Math.Min(a.Str, b.Str),
-            LossA: front == a ? lossA : lossB, LossB: front == a ? lossB : lossA));
-
-        bool aBreaks = a.Str < a.InitialStr * BreakPoint, bBreaks = b.Str < b.InitialStr * BreakPoint;
-        if (aBreaks && (!bBreaks || a.Str / a.InitialStr <= b.Str / b.InitialStr)) Break(a, b);
-        else if (bBreaks) Break(b, a);
+        ManWalls(target);
+        target.SiegeTick = Tick;
+        target.Pop *= 0.995;
+        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str));
+        if (a.Str < a.InitialStr * 0.35) SendHome(a, ArmyState.Retreat);
     }
 
     /// <summary>A beaten army falls back home if it still has men, or is wiped out if it was already running or too small.</summary>
-    void Break(Army loser, Army winner)
+    void Break(Army loser, Army? winner)
     {
-        var w = WarBetween(loser.Nation, winner.Nation);
-        var victor = Nations[winner.Nation];
         var beaten = Nations[loser.Nation];
         if (loser.State == ArmyState.Retreat || loser.Str < 8) loser.Dead = true;
         else SendHome(loser, ArmyState.Retreat);
-        AddScore(RootWar(winner.Nation, loser.Nation), winner.Nation, 8);
-
-        if (RaceOf(victor).Key == "tusk") victor.Glory += 0.5;
-        if (winner.General >= 0) { People[winner.General].Deeds++; CheckFame(People[winner.General]); }
         if (loser.General >= 0 && loser.Dead)
         {
             var g = People[loser.General];
@@ -334,32 +307,19 @@ public sealed partial class World
             g.Fate = Rng.Chance(0.6) ? "전사" : "패주";
             if (g.Famous) Emit(EventType.GeneralFell, 2, beaten, person: g.Name, flag: g.Fate == "전사");
         }
+        if (winner == null) return;
+
+        var w = WarBetween(loser.Nation, winner.Nation);
+        var victor = Nations[winner.Nation];
+        AddScore(RootWar(winner.Nation, loser.Nation), winner.Nation, 8);
+        Cues.Add(new VisualCue(CueKind.Battle, loser.X, loser.Y, NationA: winner.Nation, NationB: loser.Nation, Size: loser.InitialStr, Fx: loser.Fx, Fy: loser.Fy));
+        if (RaceOf(victor).Key == "tusk") victor.Glory += 0.5;
+        if (winner.General >= 0) { People[winner.General].Deeds++; CheckFame(People[winner.General]); }
         if (winner.InitialStr > 150 && loser.InitialStr > 150 && Rng.Chance(0.6))
         {
             var near = NearestCity(winner.X, winner.Y);
             Emit(EventType.GreatBattle, 1, victor, beaten, city: near?.Name ?? "", war: w?.Name ?? "");
         }
-    }
-
-    /// <summary>A month of siege: the walls give way in proportion to the besiegers' strength against the defence.</summary>
-    void SiegeStep(Army a, City target)
-    {
-        // A month of fighting at the walls: besiegers and garrison both bleed, the garrison fighting from cover.
-        if (target.Garrison < 0) target.Garrison = GarrisonCap(target);
-        double attack = a.Str * (0.85 + Rng.NextDouble() * 0.3);
-        double hold = target.Garrison * WallBonus(target, a) * (0.85 + Rng.NextDouble() * 0.3);
-        double lossA = Math.Min(a.Str, hold * GarrisonLoss), lossG = Math.Min(target.Garrison, attack * SiegeLoss);
-        a.Str -= lossA;
-        target.Garrison -= lossG;
-        target.SiegeTick = Tick;
-        target.Pop *= 0.995;
-        a.EngagedTick = Tick;
-        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str, LossA: lossA, LossB: lossG));
-        var w = WarBetween(a.Nation, target.Nation);
-        if (w != null) w.Dead += (lossA + lossG) * 10;
-
-        if (target.Garrison < 0.5) Capture(target, Nations[a.Nation], a);
-        else if (a.Str < a.InitialStr * 0.35) SendHome(a, ArmyState.Retreat);
     }
 
     /// <summary>Gives every tile of <paramref name="from"/> whose nearest city is in <paramref name="moving"/> to <paramref name="to"/>.</summary>

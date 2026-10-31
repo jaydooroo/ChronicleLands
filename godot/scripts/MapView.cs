@@ -293,53 +293,62 @@ public partial class MapView : Node2D
     void DrawArmies(double now, float s, float px)
     {
         float uz = Mathf.Clamp(s * 0.3f, 1.3f, 4f) * px;
+        float q = PersonPixel(1f / px);
+        var half = GetViewportRect().Size / 2 * px;
+        var view = new Rect2(Cam.GetScreenCenterPosition() - half, half * 2).Grow(TS * 2);
+
+        // Marching orders first, under everyone's feet.
+        foreach (var a in world.Armies)
+        {
+            if (a.Dead || a.PathIndex >= a.Path.Length - 1) continue;
+            var head = new Vector2(Mathf.Lerp(a.PrevFx, a.Fx, Frac), Mathf.Lerp(a.PrevFy, a.Fy, Frac)) * TS;
+            // Red dashes towards the enemy; grey for a beaten army falling back; green for a peaceful march home.
+            var lineColor = a.State switch
+            {
+                ArmyState.Retreat => new Color(0.75f, 0.75f, 0.75f, 0.45f),
+                ArmyState.Return => new Color(0.45f, 0.8f, 0.55f, 0.45f),
+                _ => new Color(0.94f, 0.35f, 0.24f, 0.5f),
+            };
+            int far = a.Path[Math.Min(a.Path.Length - 1, a.PathIndex + 6)];
+            DrawDashedLine(head, TileCenter(far % World.W, far / World.W), lineColor, px, 3 * px);
+        }
+
+        // Every soldier, field and garrison alike, back to front: walking, standing in rank, or swinging at an enemy.
+        soldierOrder.Clear();
+        foreach (var sd in world.Soldiers)
+            if (!sd.Dead && view.HasPoint(new Vector2(sd.X, sd.Y) * TS)) soldierOrder.Add(sd);
+        soldierOrder.Sort((a, b) => a.Y.CompareTo(b.Y));
+        armyLookup.Clear();
+        foreach (var a in world.Armies) armyLookup[a.Id] = a;
+        foreach (var sd in soldierOrder)
+        {
+            var n = world.Nations[sd.Nation];
+            var army = sd.Army >= 0 ? armyLookup.GetValueOrDefault(sd.Army) : null;
+            var foot = new Vector2(Mathf.Lerp(sd.PrevX, sd.X, Frac), Mathf.Lerp(sd.PrevY, sd.Y, Frac)) * TS;
+            long since = world.RoundCount - sd.StruckRound;
+            bool moving = Math.Abs(sd.X - sd.PrevX) + Math.Abs(sd.Y - sd.PrevY) > 0.004f;
+            int frame = since <= 1 ? Sprites.Strike : since <= 3 ? Sprites.WindUp : moving ? Sprites.WalkFrame(now, sd.Id) : 1;
+            if (moving && since > 3) foot.Y -= Math.Abs(Mathf.Sin((float)(now * 11 + sd.Id))) * q * 0.5f;
+            var role = army != null && army.General >= 0 && army.Soldiers.Count > 0 && army.Soldiers[0] == sd ? Role.General : Role.Soldier;
+            bool retreating = army?.State == ArmyState.Retreat;
+            var col = Palette.Of(n);
+            Sprites.Draw(this, Sprites.Person(n.Race, role, frame), foot, q, retreating ? col.Darkened(0.35f) : col, retreating ? 0.85f : 1f, flip: sd.FacesLeft);
+            // A thin health bar over a wounded soldier.
+            if (sd.Hp < sd.MaxHp * 0.98f && s >= 10)
+            {
+                float w = Sprites.Villager(n.Race).Width * q, y = foot.Y - Sprites.Villager(n.Race).Height * q - 2 * q;
+                DrawRect(new Rect2(foot.X - w / 2, y, w, Math.Max(px, q)), new Color(0.1f, 0.08f, 0.06f, 0.7f));
+                DrawRect(new Rect2(foot.X - w / 2, y, w * Mathf.Clamp(sd.Hp / sd.MaxHp, 0, 1), Math.Max(px, q)), new Color("6cd06a").Lerp(new Color("f0603f"), 1 - sd.Hp / sd.MaxHp));
+            }
+        }
+
+        // Each army's standard: a retreating army flies a lowered white flag; everyone else the nation's colours.
         foreach (var a in world.Armies)
         {
             if (a.Dead) continue;
-            var n = world.Nations[a.Nation];
-            var col = Palette.Of(n);
-            var pos = new Vector2(Mathf.Lerp(a.PrevX, a.X, Frac) + 0.5f, Mathf.Lerp(a.PrevY, a.Y, Frac) + 0.5f);
-            int next = a.Path[Math.Min(a.Path.Length - 1, a.PathIndex + 1)];
-            var dir = new Vector2(next % World.W + 0.5f, next / World.W + 0.5f) - pos;
-            dir = dir.Length() < 0.05f ? Vector2.Right : dir.Normalized();
-            var perp = new Vector2(-dir.Y, dir.X);
-            var head = pos * TS;
-
-            bool goingHome = a.State is ArmyState.Retreat or ArmyState.Return;
-            bool moving = a.PathIndex < a.Path.Length - 1 && a.State != ArmyState.Siege;
-            bool fighting = a.State == ArmyState.Siege || world.Tick - a.EngagedTick <= 1;
-            if (a.PathIndex < a.Path.Length - 1)
-            {
-                // Red dashes towards the enemy; grey for a beaten army falling back; green for a peaceful march home.
-                var lineColor = a.State switch
-                {
-                    ArmyState.Retreat => new Color(0.75f, 0.75f, 0.75f, 0.45f),
-                    ArmyState.Return => new Color(0.45f, 0.8f, 0.55f, 0.45f),
-                    _ => new Color(0.94f, 0.35f, 0.24f, 0.5f),
-                };
-                int far = a.Path[Math.Min(a.Path.Length - 1, a.PathIndex + 6)];
-                DrawDashedLine(head, TileCenter(far % World.W, far / World.W), lineColor, px, 3 * px);
-            }
-
-            int soldiers = Mathf.Clamp((int)Math.Round(Math.Sqrt(a.Str) / 2), 3, 16);
-            float q = PersonPixel(1f / px);
-            float gap = Math.Max(0.3f * TS, Sprites.Villager(n.Race).Width * q * 1.05f) / TS;
-            var bodyColor = a.State == ArmyState.Retreat ? col.Darkened(0.35f) : col;
-            for (int k = soldiers - 1; k >= 0; k--)
-            {
-                int row = k / 4;
-                float colOff = k % 4 - 1.5f;
-                var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
-                float bob = moving ? Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 0.6f : 0;
-                var foot = sp - new Vector2(0, bob);
-                // The front soldier is the general when the army has one. Fighters swing, marchers walk in step, a mustered or posted army stands in ranks.
-                var role = k == 0 && a.General >= 0 ? Role.General : Role.Soldier;
-                int frame = fighting ? Sprites.ActFrame(now, k) : moving ? Sprites.WalkFrame(now * (goingHome ? 0.7 : 1), k + a.Id) : 0;
-                var person = Sprites.Person(n.Race, role, frame);
-                Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f, flip: dir.X < -0.1f);
-            }
-
-            // A retreating army flies a lowered white flag; everyone else flies the nation's colours.
+            var col = Palette.Of(world.Nations[a.Nation]);
+            var head = new Vector2(Mathf.Lerp(a.PrevFx, a.Fx, Frac), Mathf.Lerp(a.PrevFy, a.Fy, Frac)) * TS;
+            if (!view.HasPoint(head)) continue;
             float pole = uz * 4.5f, flagTop = a.State == ArmyState.Retreat ? pole * 0.55f : pole;
             DrawLine(head, head - new Vector2(0, pole), Palette.Ink, 1.5f * px);
             Vector2[] flag = [head - new Vector2(0, flagTop), head + new Vector2(uz * 3, -flagTop + uz * 1.1f), head + new Vector2(0, -flagTop + uz * 2.2f)];
@@ -360,4 +369,7 @@ public partial class MapView : Node2D
             }
         }
     }
+
+    readonly List<Soldier> soldierOrder = [];
+    readonly Dictionary<int, Army> armyLookup = [];
 }

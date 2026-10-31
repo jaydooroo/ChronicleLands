@@ -7,7 +7,7 @@ using FileAccess = Godot.FileAccess;
 namespace ChronicleLands;
 
 /// <summary>
-/// Owns the World and drives it: one tick per game-month, 12 ticks a second at 1× speed.
+/// Owns the World and drives it: one tick per game-month, 12 ticks a second at 1× speed, each split into combat rounds.
 /// Command-line user args (after "--"): --seed=N, --years=N (fast-forward), --shot=PATH (save a screenshot and quit),
 /// --speed=N, --focus=ZOOM (centre on the largest capital), --whole (start on the whole map), --mute.
 /// </summary>
@@ -289,11 +289,12 @@ public partial class Main : Node
         effectiveSpeed = speed <= 0 ? 0 : Mathf.Lerp(effectiveSpeed, target, 1 - Mathf.Exp(-(float)delta * (target < effectiveSpeed ? 8 : 2)));
         if (speed > 0)
         {
-            accumulator += delta * 12 * effectiveSpeed;
+            // One step is a combat round: 12 months a second at 1×, each split into rounds so fights play out smoothly.
+            accumulator += delta * 12 * World.RoundsPerMonth * effectiveSpeed;
             int steps = 0;
-            while (accumulator >= 1 && steps < 240)
+            while (accumulator >= 1 && steps < 240 * World.RoundsPerMonth)
             {
-                World.Step();
+                World.StepRound();
                 accumulator -= 1;
                 steps++;
             }
@@ -355,7 +356,7 @@ public partial class Main : Node
         }
         foreach (var cue in World.Cues)
         {
-            if (cue.Kind is Chronicle.Sim.Chronicle.CueKind.Battle or Chronicle.Sim.Chronicle.CueKind.Siege && WatchingFight(cue.X, cue.Y))
+            if (cue.Kind is Chronicle.Sim.Chronicle.CueKind.Battle or Chronicle.Sim.Chronicle.CueKind.Siege or Chronicle.Sim.Chronicle.CueKind.Death && WatchingFight(cue.X, cue.Y))
                 fightSeenUntil = Time.GetTicksMsec() / 1000.0 + 1.5;
             map.AddCue(cue);
             units.OnCue(cue);

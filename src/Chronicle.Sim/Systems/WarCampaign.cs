@@ -33,11 +33,7 @@ public sealed partial class World
             double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1);
             if (str < 6) break;
             border.Pop *= 0.92;
-            Armies.Add(new Army
-            {
-                Id = nextArmyId++, Nation = x.Id, Enemy = y.Id, X = border.X, Y = border.Y, PrevX = border.X, PrevY = border.Y,
-                Str = str, InitialStr = str, Path = [Idx(border.X, border.Y)], Target = -1, Home = border.Id, State = ArmyState.Muster,
-            });
+            Armies.Add(NewArmy(x, y.Id, border, str, ArmyState.Muster, -1));
         }
         Emit(EventType.Mobilized, 1, x, y, city: border.Name);
     }

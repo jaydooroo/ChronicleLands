@@ -122,6 +122,51 @@ public sealed class Army
     public double InitialStr { get; set; }
     /// <summary>The tick it last fought; renderers show it swinging while engaged.</summary>
     public int EngagedTick { get; set; } = -1;
+
+    /// <summary>The army's standard: where it is along its path, in tiles, moving a little every round.</summary>
+    public float Fx { get; set; }
+    public float Fy { get; set; }
+    public float PrevFx { get; set; }
+    public float PrevFy { get; set; }
+    /// <summary>How far it is from the current path tile to the next, 0 to 1.</summary>
+    public float Progress { get; set; }
+    /// <summary>The soldiers marching under its standard. <see cref="Str"/> is the sum of their health.</summary>
+    public List<Soldier> Soldiers { get; } = [];
+    /// <summary>True while its soldiers are within reach of an enemy; it stops marching to fight.</summary>
+    public bool InContact { get; set; }
+    /// <summary>The enemy army it was last fighting, for deciding who won when it breaks.</summary>
+    public int Foe { get; set; } = -1;
+}
+
+/// <summary>
+/// One figure on the battlefield, standing for a few dozen men. It has health and an attack, picks an enemy within
+/// reach and fights it until one of them falls. Field soldiers follow their army's standard; garrison soldiers
+/// hold the walls of their city and appear only while it is under siege.
+/// </summary>
+public sealed class Soldier
+{
+    public int Id { get; init; }
+    public int Nation { get; init; }
+    /// <summary>The army it marches with, or −1 for a garrison soldier.</summary>
+    public int Army { get; init; } = -1;
+    /// <summary>The city whose walls it holds, or −1 for a field soldier.</summary>
+    public int City { get; init; } = -1;
+    /// <summary>Its place in the formation: column and row around the standard, or the angle around the walls.</summary>
+    public int Slot { get; init; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    /// <summary>Position at the start of the last round, so a renderer can interpolate.</summary>
+    public float PrevX { get; set; }
+    public float PrevY { get; set; }
+    public float Hp { get; set; }
+    public float MaxHp { get; init; }
+    /// <summary>Damage per blow, before terrain and luck.</summary>
+    public float Atk { get; init; }
+    public Soldier? Target { get; set; }
+    /// <summary>The round it last struck (see <see cref="World.RoundCount"/>), so renderers can show the blow.</summary>
+    public long StruckRound { get; set; } = -100;
+    public bool FacesLeft { get; set; }
+    public bool Dead { get; set; }
 }
 
 public sealed class Person

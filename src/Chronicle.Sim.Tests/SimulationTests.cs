@@ -149,7 +149,7 @@ public class ArmyTests
             for (int t = 0; t < 400 * 12; t++)
             {
                 w.Step();
-                foreach (var a in w.Armies)
+                foreach (var a in w.Armies.Where(a => !a.Dead))
                 {
                     if (a.State == ArmyState.Retreat) retreats++;
                     if (a.State == ArmyState.Return) returns++;
@@ -311,6 +311,51 @@ public class AllianceTests
         Assert.False(w.Apply(GodPower.War, c.X, c.Y, 0, c.X, c.Y).Ok);
         Assert.False(w.Apply(GodPower.War, c.X, c.Y).Ok);
         Assert.Empty(w.CommandLog);
+    }
+}
+
+public class SoldierTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void SoldiersFallOneByOneAndCitiesFallWhenTheirWallsAreEmpty()
+    {
+        var w = new World(Data, 2);
+        int deaths = 0, captures = 0;
+        w.EventRaised += e => { if (e.Type == EventType.CityCaptured) captures++; };
+        for (int m = 0; m < 300 * 12; m++)
+        {
+            w.Step();
+            deaths += w.Cues.Count(c => c.Kind == CueKind.Death);
+            w.Cues.Clear();
+            foreach (var a in w.Armies.Where(a => !a.Dead))
+            {
+                Assert.All(a.Soldiers, s => Assert.True(s.Hp > 0 && !s.Dead, $"Army {a.Id} still carries a fallen soldier"));
+                Assert.Equal(a.Soldiers.Sum(s => (double)s.Hp), a.Str, 3);
+            }
+            Assert.All(w.Soldiers, s => Assert.True(s.Army >= 0 ? w.Armies.Any(a => a.Id == s.Army) : w.CityById(s.City)?.Nation == s.Nation,
+                $"Soldier {s.Id} belongs to nobody"));
+        }
+        Assert.True(deaths > 200, $"Only {deaths} soldiers fell in 300 years");
+        Assert.True(captures > 0, "No city was ever taken");
+    }
+
+    [Fact]
+    public void ReplayLandsExactlyInTheMiddleOfAMonth()
+    {
+        var w = new World(Data, 7);
+        w.AdvanceYears(80);
+        for (int r = 0; r < 3; r++) w.StepRound();
+        var caps = w.Nations.Where(n => n.Alive).Select(n => w.CityById(n.Capital)).Where(c => c != null).Take(2).ToList();
+        Assert.Equal(2, caps.Count);
+        w.Apply(GodPower.War, caps[0]!.X, caps[0]!.Y, 0, caps[1]!.X, caps[1]!.Y);
+        for (int r = 0; r < 12 * 8 * 3 + 5; r++) w.StepRound();
+        var replayed = World.Replay(Data, 7, w.CommandLog, w.Tick, w.RoundCount);
+        Assert.Equal(w.RoundCount, replayed.RoundCount);
+        Assert.Equal(w.StateHash(), replayed.StateHash());
+        var loaded = SaveGame.FromJson(SaveGame.From(w).ToJson()).Load(Data);
+        Assert.Equal(w.StateHash(), loaded.StateHash());
     }
 }
 

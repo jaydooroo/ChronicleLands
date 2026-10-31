@@ -32,6 +32,8 @@ public sealed partial class World
     public List<Nation> Nations { get; } = [];
     public List<City> Cities { get; } = [];
     public List<Army> Armies { get; } = [];
+    /// <summary>Every soldier on the map: field armies' and the garrisons of cities under siege.</summary>
+    public List<Soldier> Soldiers { get; } = [];
     public IReadOnlyList<War> Wars => wars;
     public List<Person> People { get; } = [];
     public List<WarRecord> WarRecords { get; } = [];
@@ -56,7 +58,7 @@ public sealed partial class World
     readonly Dictionary<string, int> warNameCount = [];
     readonly IRaceRules?[] raceRules;
     readonly int[] bfsPrev = new int[N], bfsQueue = new int[N];
-    int nextCityId, nextArmyId, nextWarId;
+    int nextCityId, nextArmyId, nextWarId, nextSoldierId;
 
     public const int HistoryLimit = 6000;
 
@@ -77,15 +79,36 @@ public sealed partial class World
 
     // ---------------------------------------------------------------- stepping
 
+    /// <summary>Combat rounds per month: soldiers move and strike once a round, so a fight plays out within the month.</summary>
+    public const int RoundsPerMonth = 8;
+    /// <summary>The round within the month about to run; 0 means the month has just finished.</summary>
+    public int Round { get; private set; }
+    /// <summary>Rounds run since the world began.</summary>
+    public long RoundCount { get; private set; }
+
+    /// <summary>Runs one combat round; the first round of a month also runs the monthly and yearly systems.</summary>
+    public void StepRound()
+    {
+        if (Round == 0)
+        {
+            Tick++;
+            if (Cues.Count > 20000) Cues.Clear(); // nobody is reading them (headless runs)
+            MoveArmies();
+            if (Tick % 12 == 0)
+            {
+                Year++;
+                Yearly();
+            }
+        }
+        SoldierRound();
+        RoundCount++;
+        Round = (Round + 1) % RoundsPerMonth;
+    }
+
+    /// <summary>Runs to the end of the current month (a whole month from a month boundary).</summary>
     public void Step()
     {
-        Tick++;
-        MoveArmies();
-        if (Tick % 12 == 0)
-        {
-            Year++;
-            Yearly();
-        }
+        do StepRound(); while (Round != 0);
     }
 
     public void AdvanceYears(int years)
@@ -357,6 +380,8 @@ public sealed partial class World
         foreach (var c in Cities) { Mix((ulong)c.Id); Mix((ulong)c.Nation); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Pop)); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Garrison)); }
         foreach (var n in Nations) { Mix(n.Alive ? 1UL : 0UL); Mix((ulong)n.Era); Mix((ulong)(n.AllianceId + 1)); Mix((ulong)BitConverter.DoubleToInt64Bits(n.Rp)); }
         foreach (var a in Armies) { Mix((ulong)a.Id); Mix((ulong)Idx(a.X, a.Y)); Mix((ulong)BitConverter.DoubleToInt64Bits(a.Str)); }
+        foreach (var s in Soldiers) { Mix((ulong)s.Id); Mix((ulong)BitConverter.SingleToInt32Bits(s.X)); Mix((ulong)BitConverter.SingleToInt32Bits(s.Hp)); }
+        Mix((ulong)Round);
         Mix(Rng.Fingerprint);
         return h;
     }

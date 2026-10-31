@@ -9,8 +9,12 @@ public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe,
 /// <summary>
 /// A player intervention, stamped with the tick it happened after. A seed plus these replays a world exactly.
 /// Two-nation powers (war, truce, alliance) use (X, Y) for the first nation and (X2, Y2) for the second.
+/// At is <see cref="World.RoundCount"/> when it was applied (−1 in saves from before combat rounds: then Tick is used).
 /// </summary>
-public sealed record GodCommand(int Tick, GodPower Power, int X, int Y, int Race = 0, int X2 = -1, int Y2 = -1);
+public sealed record GodCommand(int Tick, GodPower Power, int X, int Y, int Race = 0, int X2 = -1, int Y2 = -1, long At = -1)
+{
+    public long Position => At >= 0 ? At : (long)Tick * World.RoundsPerMonth;
+}
 
 public readonly record struct GodResult(bool Ok, string Message);
 
@@ -21,7 +25,7 @@ public sealed partial class World
     {
         if (!InBounds(x, y)) return new(false, "지도 밖입니다.");
         var result = Execute(power, x, y, race, x2, y2);
-        if (result.Ok) CommandLog.Add(new GodCommand(Tick, power, x, y, race, x2, y2));
+        if (result.Ok) CommandLog.Add(new GodCommand(Tick, power, x, y, race, x2, y2, RoundCount));
         return result;
     }
 
@@ -218,20 +222,24 @@ public sealed partial class World
         return new(false, "알 수 없는 능력입니다.");
     }
 
-    /// <summary>Rebuilds a world from its seed and command log, stopping at <paramref name="untilTick"/>.</summary>
-    public static World Replay(GameData data, ulong seed, IReadOnlyList<GodCommand> commands, int untilTick)
+    /// <summary>
+    /// Rebuilds a world from its seed and command log, stopping after <paramref name="untilRounds"/> combat rounds
+    /// (or, if that is −1, at the end of month <paramref name="untilTick"/>).
+    /// </summary>
+    public static World Replay(GameData data, ulong seed, IReadOnlyList<GodCommand> commands, int untilTick, long untilRounds = -1)
     {
         var w = new World(data, seed);
+        long until = untilRounds >= 0 ? untilRounds : (long)untilTick * RoundsPerMonth;
         int next = 0;
         while (true)
         {
-            while (next < commands.Count && commands[next].Tick == w.Tick)
+            while (next < commands.Count && commands[next].Position == w.RoundCount)
             {
                 var c = commands[next++];
                 w.Apply(c.Power, c.X, c.Y, c.Race, c.X2, c.Y2);
             }
-            if (w.Tick >= untilTick) break;
-            w.Step();
+            if (w.RoundCount >= until) break;
+            w.StepRound();
         }
         return w;
     }

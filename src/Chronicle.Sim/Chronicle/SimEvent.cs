@@ -39,12 +39,15 @@ public sealed class SimEvent
     public bool Involves(int nation) => A == nation || B == nation;
 }
 
-public enum CueKind { Battle, Siege, Settled }
+public enum CueKind { Battle, Siege, Settled, Death }
 
 /// <summary>
 /// Presentation hints (skirmishes, siege fires, settlers walking). Never read by the simulation.
 /// For battles NationA won and NationB lost; for sieges NationA is the attacker. Size is the smaller army's strength.
 /// </summary>
-/// <remarks>For battles and sieges, LossA and LossB are the strength each side lost that month (A is the winner or besieger).</remarks>
+/// <remarks>
+/// A Battle cue marks an army broken (A the winner, B the loser); a Siege cue a month of fighting at a city's walls.
+/// A Death cue is one soldier of NationA falling at (Fx, Fy) in tiles; it faced left if FacesLeft.
+/// </remarks>
 public readonly record struct VisualCue(CueKind Kind, int X, int Y, int CityId = -1, int FromCityId = -1, int NationA = -1, int NationB = -1, double Size = 0,
-    double LossA = 0, double LossB = 0);
+    float Fx = 0, float Fy = 0, bool FacesLeft = false);
