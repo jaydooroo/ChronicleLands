@@ -1,0 +1,459 @@
+using System.Text;
+using Chronicle.Sim;
+using Chronicle.Sim.Chronicle;
+using Chronicle.Sim.Entities;
+using Godot;
+
+namespace ChronicleLands;
+
+public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe }
+
+/// <summary>Top bar, nation panel, chronicle, god-power toolbar and the "history so far" window, all built in code.</summary>
+public partial class Hud : Control
+{
+    static readonly (Tool tool, string label, string color, string hint)[] Tools =
+    [
+        (Tool.Inspect, "살펴보기", "e8e2d2", "끌어서 이동, 휠로 확대. 작은 사람은 농부, 수레는 상인, 깃발 든 무리는 군대입니다."),
+        (Tool.Bless, "풍요", "9fd46a", "클릭한 곳 주변 도시의 식량 한도가 25년 동안 크게 오릅니다."),
+        (Tool.Famine, "기근", "c99a3a", "클릭한 곳 주변 도시의 인구가 줄고 6년 동안 식량이 부족해집니다."),
+        (Tool.Plague, "역병", "9b6fc0", "클릭한 도시에서 역병이 시작되어 주변으로 번집니다."),
+        (Tool.Inspire, "영감", "7fc4e8", "클릭한 국가에 현자가 태어나 연구가 크게 앞당겨집니다."),
+        (Tool.Discord, "불화", "e0603f", "클릭한 국가와 이웃들의 관계가 크게 악화됩니다."),
+        (Tool.Peace, "평화", "e8e2d2", "클릭한 국가의 모든 전쟁을 끝내고 이웃과의 관계를 개선합니다."),
+        (Tool.NewTribe, "부족 창조", "d4a84a", "종족을 고른 뒤 비어 있는 땅을 클릭하면 새 부족이 나타납니다."),
+    ];
+
+    public Main Main { get; set; } = null!;
+    public Font UiFont { get; private set; } = null!;
+    public bool Modal => historyWindow.Visible;
+
+    World world = null!;
+    Label yearLabel = null!, hint = null!, tipLabel = null!;
+    PanelContainer tipBox = null!;
+    RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
+    Button tabNow = null!, tabHistory = null!;
+    readonly List<Button> speedButtons = [], toolButtons = [];
+    OptionButton raceSelect = null!;
+    Window historyWindow = null!;
+    string detailTab = "now";
+    double flashUntil;
+
+    public override void _Ready()
+    {
+        // Under a CanvasLayer there is no parent Control to size against, so take the viewport's size explicitly.
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        Size = GetViewportRect().Size;
+        GetViewport().SizeChanged += () => Size = GetViewportRect().Size;
+        MouseFilter = MouseFilterEnum.Ignore;
+        UiFont = new SystemFont { FontNames = ["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "sans-serif"] };
+        Theme = MakeTheme(UiFont);
+        BuildTopBar();
+        BuildSidePanel();
+        BuildToolbar();
+        BuildTooltip();
+        BuildHistoryWindow();
+    }
+
+    // ---------------------------------------------------------------- construction
+
+    static StyleBoxFlat Box(Color bg, int radius = 6, int margin = 10, Color? border = null)
+    {
+        var b = new StyleBoxFlat { BgColor = bg };
+        b.SetCornerRadiusAll(radius);
+        b.SetContentMarginAll(margin);
+        if (border is { } c) { b.BorderColor = c; b.SetBorderWidthAll(1); }
+        return b;
+    }
+
+    static Theme MakeTheme(Font font)
+    {
+        var t = new Theme { DefaultFont = font, DefaultFontSize = 14 };
+        t.SetColor("font_color", "Label", Palette.Fg);
+        t.SetColor("default_color", "RichTextLabel", Palette.Fg);
+        t.SetColor("font_color", "Button", Palette.Fg);
+        t.SetColor("font_pressed_color", "Button", new Color("1b1608"));
+        t.SetColor("font_hover_pressed_color", "Button", new Color("1b1608"));
+        t.SetStylebox("normal", "Button", Box(Palette.Panel2, 5, 7, Palette.Line));
+        t.SetStylebox("hover", "Button", Box(Palette.Panel2, 5, 7, Palette.Accent));
+        t.SetStylebox("pressed", "Button", Box(Palette.Accent, 5, 7, Palette.Accent));
+        t.SetStylebox("hover_pressed", "Button", Box(Palette.Accent, 5, 7, Palette.Accent));
+        t.SetStylebox("focus", "Button", new StyleBoxEmpty());
+        t.SetStylebox("normal", "OptionButton", Box(Palette.Panel2, 5, 7, Palette.Line));
+        t.SetStylebox("hover", "OptionButton", Box(Palette.Panel2, 5, 7, Palette.Accent));
+        t.SetStylebox("panel", "PanelContainer", Box(Palette.Panel, 8, 12, Palette.Line));
+        t.SetStylebox("normal", "RichTextLabel", new StyleBoxEmpty());
+        t.SetColor("title_color", "Window", Palette.Fg);
+        t.SetStylebox("embedded_border", "Window", Box(Palette.Panel, 8, 0, Palette.Line));
+        t.SetStylebox("panel", "Window", Box(Palette.Panel, 0, 0));
+        return t;
+    }
+
+    static Label MakeLabel(string text, int size = 14, Color? color = null)
+    {
+        var l = new Label { Text = text };
+        l.AddThemeFontSizeOverride("font_size", size);
+        if (color is { } c) l.AddThemeColorOverride("font_color", c);
+        return l;
+    }
+
+    static RichTextLabel MakeRich(int minHeight, bool expand)
+    {
+        var r = new RichTextLabel
+        {
+            BbcodeEnabled = true, ScrollActive = true, MetaUnderlined = false,
+            CustomMinimumSize = new Vector2(0, minHeight),
+            SizeFlagsVertical = expand ? SizeFlags.ExpandFill : SizeFlags.Fill,
+        };
+        r.AddThemeFontSizeOverride("normal_font_size", 13);
+        r.AddThemeFontSizeOverride("bold_font_size", 13);
+        return r;
+    }
+
+    void BuildTopBar()
+    {
+        var bar = new PanelContainer { AnchorRight = 1, OffsetLeft = 8, OffsetTop = 8, OffsetRight = -8, OffsetBottom = 56 };
+        AddChild(bar);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        bar.AddChild(row);
+
+        row.AddChild(MakeLabel("연대기의 대지", 20, Palette.Fg));
+        row.AddChild(MakeLabel("종족 · 문명 · 과학 · 전쟁", 12, Palette.Muted));
+        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        yearLabel = MakeLabel("1년", 22, Palette.Accent);
+        row.AddChild(yearLabel);
+
+        foreach (var (speed, label) in new[] { (0, "정지"), (1, "1×"), (3, "3×"), (10, "10×") })
+        {
+            var b = new Button { Text = label, ToggleMode = true, ButtonPressed = speed == 1, FocusMode = FocusModeEnum.None };
+            b.Pressed += () => Main.SetSpeed(speed);
+            b.SetMeta("speed", speed);
+            speedButtons.Add(b);
+            row.AddChild(b);
+        }
+        AddButton(row, "여기까지의 역사", OpenHistory);
+        AddButton(row, "저장", () => Flash(Main.Save()));
+        AddButton(row, "불러오기", () => Flash(Main.Load()));
+        AddButton(row, "새 세계", () => Main.NewWorld());
+    }
+
+    static void AddButton(Container parent, string text, Action onPressed)
+    {
+        var b = new Button { Text = text, FocusMode = FocusModeEnum.None };
+        b.Pressed += onPressed;
+        parent.AddChild(b);
+    }
+
+    void BuildSidePanel()
+    {
+        var side = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, AnchorBottom = 1, OffsetLeft = -404, OffsetRight = -8, OffsetTop = 64, OffsetBottom = -8 };
+        AddChild(side);
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 8);
+        side.AddChild(col);
+
+        var tabs = new HBoxContainer();
+        tabNow = new Button { Text = "현황", ToggleMode = true, ButtonPressed = true, FocusMode = FocusModeEnum.None };
+        tabHistory = new Button { Text = "연표", ToggleMode = true, FocusMode = FocusModeEnum.None };
+        tabNow.Pressed += () => { detailTab = "now"; Refresh(); };
+        tabHistory.Pressed += () => { detailTab = "hist"; Refresh(); };
+        tabs.AddChild(tabNow);
+        tabs.AddChild(tabHistory);
+        col.AddChild(tabs);
+
+        detail = MakeRich(300, false);
+        detail.MetaClicked += meta => OnMeta(meta.AsString());
+        col.AddChild(detail);
+
+        col.AddChild(MakeLabel("국가", 13, Palette.Muted));
+        nations = MakeRich(170, false);
+        nations.MetaClicked += meta => OnMeta(meta.AsString());
+        col.AddChild(nations);
+
+        col.AddChild(MakeLabel("연대기", 13, Palette.Muted));
+        chronicle = MakeRich(120, true);
+        chronicle.MetaClicked += meta => OnMeta(meta.AsString());
+        col.AddChild(chronicle);
+    }
+
+    void BuildToolbar()
+    {
+        var bar = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetLeft = 8, OffsetTop = -100, OffsetRight = -412, OffsetBottom = -8 };
+        AddChild(bar);
+        var col = new VBoxContainer();
+        bar.AddChild(col);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 4);
+        col.AddChild(row);
+        foreach (var (tool, label, color, _) in Tools)
+        {
+            var b = new Button { Text = label, ToggleMode = true, ButtonPressed = tool == Tool.Inspect, FocusMode = FocusModeEnum.None };
+            if (tool != Tool.Inspect) b.AddThemeColorOverride("font_color", new Color(color));
+            b.Pressed += () => SelectTool(tool);
+            b.SetMeta("tool", (int)tool);
+            toolButtons.Add(b);
+            row.AddChild(b);
+        }
+        raceSelect = new OptionButton { Visible = false, FocusMode = FocusModeEnum.None };
+        raceSelect.ItemSelected += idx => { Main.PlaceRace = (int)idx; Flash(world.Data.Races[(int)idx].Desc); };
+        row.AddChild(raceSelect);
+        hint = MakeLabel(Tools[0].hint, 12, Palette.Muted);
+        hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        col.AddChild(hint);
+    }
+
+    void BuildTooltip()
+    {
+        tipBox = new PanelContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+        tipBox.AddThemeStyleboxOverride("panel", Box(new Color(0.06f, 0.09f, 0.1f, 0.94f), 6, 8, Palette.Line));
+        tipLabel = MakeLabel("", 12);
+        tipBox.AddChild(tipLabel);
+        AddChild(tipBox);
+    }
+
+    void BuildHistoryWindow()
+    {
+        historyWindow = new Window { Title = "여기까지의 역사", Visible = false, Size = new Vector2I(860, 780), Transient = true, Exclusive = true, WrapControls = false };
+        historyWindow.CloseRequested += CloseHistory;
+        var margin = new MarginContainer();
+        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 20);
+        historyText = MakeRich(0, true);
+        historyText.AddThemeFontSizeOverride("normal_font_size", 14);
+        historyText.AddThemeFontSizeOverride("bold_font_size", 15);
+        historyText.MetaClicked += meta => { CloseHistory(); OnMeta(meta.AsString()); };
+        margin.AddChild(historyText);
+        historyWindow.AddChild(margin);
+        AddChild(historyWindow);
+    }
+
+    // ---------------------------------------------------------------- behaviour
+
+    public void Bind(World w)
+    {
+        world = w;
+        raceSelect.Clear();
+        foreach (var r in w.Data.Races) raceSelect.AddItem(r.Name);
+        raceSelect.Select(Math.Clamp(Main.PlaceRace, 0, w.Data.Races.Length - 1));
+        Refresh();
+    }
+
+    public void SyncSpeed(int speed)
+    {
+        foreach (var b in speedButtons) b.SetPressedNoSignal((int)b.GetMeta("speed") == speed);
+    }
+
+    void SelectTool(Tool tool)
+    {
+        Main.Tool = tool;
+        foreach (var b in toolButtons) b.SetPressedNoSignal((int)b.GetMeta("tool") == (int)tool);
+        raceSelect.Visible = tool == Tool.NewTribe;
+        hint.Text = Tools[(int)tool].hint;
+        flashUntil = 0;
+    }
+
+    public void Flash(string message)
+    {
+        if (string.IsNullOrEmpty(message)) return;
+        hint.Text = message;
+        flashUntil = Time.GetTicksMsec() / 1000.0 + 3.2;
+    }
+
+    void OnMeta(string meta)
+    {
+        if (meta.StartsWith("n:") && int.TryParse(meta[2..], out int id))
+        {
+            detailTab = "hist";
+            Main.Select(id);
+        }
+    }
+
+    public void ShowTip(string text, Vector2 screen)
+    {
+        if (string.IsNullOrEmpty(text)) { tipBox.Visible = false; return; }
+        tipLabel.Text = text;
+        tipBox.Visible = true;
+        tipBox.ResetSize();
+        var size = tipBox.Size;
+        var view = GetViewportRect().Size;
+        tipBox.Position = new Vector2(Math.Min(screen.X + 16, view.X - size.X - 8), Math.Min(screen.Y + 16, view.Y - size.Y - 8));
+    }
+
+    public void HideTip() => tipBox.Visible = false;
+
+    string N(int id, string name)
+    {
+        if (id < 0 || id >= world.Nations.Count) return name;
+        return $"[url=n:{id}][color=#{Palette.Hex(Palette.Of(world.Nations[id]))}]{Escape(name)}[/color][/url]";
+    }
+
+    string N(Nation n) => N(n.Id, world.NameOf(n));
+
+    static string Escape(string s) => s.Replace("[", "[lb]");
+
+    static string Muted(string s) => $"[color=#{Palette.Hex(Palette.Muted)}]{s}[/color]";
+
+    public void Refresh()
+    {
+        if (world == null) return;
+        yearLabel.Text = $"{world.Year:N0}년";
+        if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
+        tabNow.SetPressedNoSignal(detailTab == "now");
+        tabHistory.SetPressedNoSignal(detailTab == "hist");
+
+        var alive = world.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
+        var sb = new StringBuilder();
+        foreach (var n in alive)
+        {
+            string war = world.WarsOf(n) > 0 ? $" [color=#{Palette.Hex(Palette.War)}]전쟁[/color]" : "";
+            string sel = n.Id == Main.Selected ? "▶ " : "";
+            sb.AppendLine($"{sel}{N(n)}{war}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * 50:N0}명")}");
+        }
+        if (alive.Count == 0) sb.Append(Muted("살아남은 문명이 없습니다. 부족 창조로 새 역사를 시작하세요."));
+        nations.Text = sb.ToString();
+
+        detail.Text = Main.Selected >= 0 && Main.Selected < world.Nations.Count
+            ? (detailTab == "hist" ? NationHistory(world.Nations[Main.Selected]) : NationNow(world.Nations[Main.Selected]))
+            : WorldSummary(alive);
+
+        sb.Clear();
+        foreach (var e in world.History.TakeLast(90).Reverse())
+            sb.AppendLine($"[color=#{Palette.Hex(Palette.ForEvent(e.Type))}]▌[/color]{Muted($"{e.Year}년")}  {EventText.Format(e, N)}");
+        chronicle.Text = sb.ToString();
+    }
+
+    string WorldSummary(List<Nation> alive)
+    {
+        int top = alive.Count > 0 ? alive.Max(n => n.Era) : 0;
+        return $"[b]세계 현황[/b]\n" +
+               $"{Muted("국가")} {alive.Count}개   {Muted("도시")} {world.Cities.Count}곳   {Muted("전쟁")} {world.Wars.Count}건\n" +
+               $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop) * 50:N0}\n" +
+               $"{Muted("지도 위 유닛")} {Main.UnitCount:N0}\n\n" +
+               Muted("지도나 목록에서 국가를 클릭하면 지도자, 연구, 자원, 외교 상태와 연표를 볼 수 있습니다.");
+    }
+
+    string NationNow(Nation n)
+    {
+        var race = world.RaceOf(n);
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=18][b]{N(n)}[/b][/font_size]");
+        sb.AppendLine(Muted($"{race.Name} · {race.Desc}" + (n.Parent >= 0 ? $" · {world.NameOf(world.Nations[n.Parent])}에서 독립" : "")));
+        if (!n.Alive) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]이미 사라진 나라입니다.[/color]");
+        sb.AppendLine($"{Muted("지도자")} {n.Leader.Name} ({world.Data.Traits[n.Leader.Trait].Name})");
+        sb.AppendLine($"{Muted("인구")} {n.Pop * 50:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
+        sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}");
+        if (n.Era < world.Data.MaxEra)
+        {
+            double cost = world.Data.Eras[n.Era + 1].Cost;
+            int pct = (int)Math.Clamp(n.Rp / cost * 100, 0, 100);
+            string bar = new string('█', pct / 5) + new string('░', 20 - pct / 5);
+            sb.AppendLine($"{Muted("시대")} {world.EraName(n)} → {world.EraName(n, n.Era + 1)}");
+            sb.AppendLine($"[color=#{Palette.Hex(Palette.Accent)}]{bar}[/color] {n.Rp:N0}/{cost:N0} (연 +{n.RpRate:0.0})");
+            if (n.Stalled != null) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]{n.Stalled} 부족으로 연구 정체[/color]");
+        }
+        else sb.AppendLine($"{Muted("시대")} {world.EraName(n)} (최종)");
+        var res = Enumerable.Range(1, world.Data.Resources.Length - 1).Select(r =>
+            n.Res.Contains(r) ? world.Data.Resources[r].Name : n.TradeRes.Contains(r) ? $"{world.Data.Resources[r].Name}(교역)" : Muted(world.Data.Resources[r].Name + " 없음"));
+        sb.AppendLine($"{Muted("자원")} {string.Join(", ", res)}");
+        sb.AppendLine($"{Muted("고유 특성")} {NationText.Traits(world, n, N)}");
+        var rel = n.Neighbors.Select(m => world.Nations[m]).Where(m => m.Alive)
+            .Concat(world.Wars.Where(w => w.A == n.Id || w.B == n.Id).Select(w => world.Nations[w.A == n.Id ? w.B : w.A]))
+            .Distinct().Take(8);
+        foreach (var m in rel)
+        {
+            string status = NationText.Relation(world, n, m);
+            var c = status == "전쟁" ? Palette.War : status == "우호" ? Palette.Peace : status == "긴장" ? Palette.Accent : Palette.Muted;
+            sb.AppendLine($"  {N(m)}  [color=#{Palette.Hex(c)}]{status} {world.GetRelation(n, m):0}[/color]");
+        }
+        return sb.ToString();
+    }
+
+    string NationHistory(Nation n)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=18][b]{N(n)}[/b][/font_size]");
+        sb.AppendLine($"{Muted("존속")} {NationText.Lifespan(world, n)}");
+        sb.AppendLine($"{Muted("전성기")} " + (n.PeakCities > 0 ? $"{n.PeakYear}년 · 도시 {n.PeakCities}곳 · 인구 {n.PeakPop * 50:N0}" : "기록 없음"));
+        sb.AppendLine($"\n[b]역대 지도자[/b]");
+        foreach (int pid in n.Rulers.TakeLast(8).Reverse())
+        {
+            var p = world.People[pid];
+            sb.AppendLine($"{Muted($"{p.Born}~{(p.Died > 0 ? p.Died.ToString() : "")}")}  {p.Name} {Muted((p.Role == "대족장" ? "대족장 · " : "") + p.Trait)}");
+        }
+        var people = world.People.Where(p => p.Nation == n.Id && ((p.Role == "장군" && p.Deeds >= 2) || p.Role == "현자")).TakeLast(8).Reverse().ToList();
+        if (people.Count > 0)
+        {
+            sb.AppendLine($"\n[b]인물[/b]");
+            foreach (var p in people)
+                sb.AppendLine($"{Muted($"{p.Born}년")}  {p.Role} {p.Name}" + (p.Role == "장군" ? Muted($" 공적 {p.Deeds}{(p.Fate.Length > 0 ? " · " + p.Fate : "")}") : ""));
+        }
+        var wars = NationText.WarsOf(world, n).TakeLast(8).Reverse().ToList();
+        if (wars.Count > 0)
+        {
+            sb.AppendLine($"\n[b]전쟁[/b]");
+            foreach (var r in wars) sb.AppendLine($"{Muted($"{r.Start}~{(r.End > 0 ? r.End.ToString() : "")}")}  [i]{r.Name}[/i] {Muted(r.Result)}");
+        }
+        sb.AppendLine($"\n[b]주요 사건[/b]");
+        var events = world.History.Where(e => e.Importance >= 1 && e.Involves(n.Id)).TakeLast(30).Reverse().ToList();
+        if (events.Count == 0) sb.AppendLine(Muted("아직 기록된 사건이 없습니다."));
+        foreach (var e in events) sb.AppendLine($"{Muted($"{e.Year}년")}  {EventText.Format(e, N)}");
+        return sb.ToString();
+    }
+
+    // ---------------------------------------------------------------- history window
+
+    public void OpenHistory()
+    {
+        Main.PauseForModal(true);
+        historyWindow.Title = $"{world.Year:N0}년까지의 역사";
+        historyText.Text = HistoryReport();
+        historyWindow.PopupCentered();
+    }
+
+    public void CloseHistory()
+    {
+        if (!historyWindow.Visible) return;
+        historyWindow.Hide();
+        Main.PauseForModal(false);
+    }
+
+    string HistoryReport()
+    {
+        var all = world.Nations;
+        int Life(Nation n) => (n.Alive ? world.Year : n.FallYear) - n.Founded;
+        var biggest = all.Where(n => n.PeakCities > 0).OrderByDescending(n => n.PeakCities).FirstOrDefault();
+        var oldest = all.OrderByDescending(Life).FirstOrDefault();
+        var worst = world.WarRecords.Select(r => (r.Name, r.Dead)).Concat(world.Wars.Select(w => (w.Name, w.Dead))).OrderByDescending(x => x.Dead).FirstOrDefault();
+        var general = world.People.Where(p => p.Role == "장군").OrderByDescending(p => p.Deeds).FirstOrDefault();
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=24][b]{world.Year:N0}년까지의 역사[/b][/font_size]\n");
+        void Stat(string k, string v) => sb.AppendLine($"{Muted(k)}  {v}");
+        Stat("나타난 나라", $"{all.Count}곳 · 사라진 나라 {all.Count(n => !n.Alive)}곳");
+        Stat("가장 큰 제국", biggest != null ? $"{N(biggest)} · {biggest.PeakYear}년 도시 {biggest.PeakCities}곳" : "아직 없음");
+        Stat("가장 오래 이어진 나라", oldest != null ? $"{N(oldest)} · {Life(oldest)}년" : "아직 없음");
+        Stat("가장 참혹한 전쟁", worst.Dead > 0 ? $"[i]{worst.Name}[/i] · 전사 {worst.Dead:N0}명" : "아직 없음");
+        Stat("최고의 명장", general is { Deeds: > 0 } ? $"{general.Name} · {N(world.Nations[general.Nation])} · 공적 {general.Deeds}" : "아직 없음");
+
+        var firsts = world.FirstEra.Select((f, i) => (f, i)).Where(x => x.f != null).ToList();
+        if (firsts.Count > 0)
+        {
+            sb.AppendLine($"\n[b]세계 최초의 기록[/b]");
+            foreach (var (f, i) in firsts)
+                sb.AppendLine($"{Muted($"{f!.Year}년")}  {i + 1}단계 · {N(world.Nations[f.Nation])}의 {world.EraName(world.Nations[f.Nation], i)}");
+        }
+
+        var chapters = world.Chapters();
+        if (chapters.Count == 0) sb.AppendLine("\n" + Muted("첫 10년이 지나면 역사가 장으로 나뉩니다."));
+        for (int i = 0; i < chapters.Count; i++)
+        {
+            var c = chapters[i];
+            sb.AppendLine($"\n[color=#{Palette.Hex(Palette.Accent)}]제{i + 1}장[/color]");
+            sb.AppendLine($"[font_size=19][b]{c.Title}[/b][/font_size]");
+            sb.AppendLine(Muted($"{c.Start}년 ~ {c.End}년 · 나라 {c.AliveStart}곳 → {c.AliveEnd}곳 · 평균 전쟁 {c.AvgWars:0.0}건"));
+            if (c.Highlights.Count == 0) sb.AppendLine(Muted("큰 사건 없이 흘러간 시간이었다."));
+            foreach (var e in c.Highlights) sb.AppendLine($"{Muted($"{e.Year}년")}  {EventText.Format(e, N)}");
+        }
+        return sb.ToString();
+    }
+}

@@ -1,0 +1,49 @@
+{
+  "comment": "Era steps are shared by every race: research cost to enter the step and the military weight once there.",
+  "eras": [
+    { "cost": 0, "mil": 1 },
+    { "cost": 250, "mil": 1.5 },
+    { "cost": 900, "mil": 2.2 },
+    { "cost": 2500, "mil": 3 },
+    { "cost": 6000, "mil": 4.5 },
+    { "cost": 13000, "mil": 7 },
+    { "cost": 28000, "mil": 11 }
+  ],
+  "traits": [
+    { "name": "정복자", "aggr": 0.3 },
+    { "name": "현자", "cur": 0.35 },
+    { "name": "평화주의자", "aggr": -0.3 },
+    { "name": "건설자", "growth": 0.25 },
+    { "name": "폭군", "aggr": 0.15, "coh": -0.3 },
+    { "name": "통합자", "coh": 0.3 },
+    { "name": "평범한 군주" },
+    { "name": "평범한 군주" }
+  ],
+  "governments": [
+    { "name": "부족" },
+    { "name": "왕정" },
+    { "name": "봉건제", "coh": -0.05 },
+    { "name": "절대왕정", "coh": 0.1, "aggr": 0.05 },
+    { "name": "공화정", "aggr": -0.2, "cur": 0.25, "coh": 0.1 },
+    { "name": "제국", "aggr": 0.25, "martial": 0.15, "coh": 0.05 }
+  ],
+  "terrain": [
+    { "key": "deep", "name": "깊은 바다", "color": [27, 55, 80], "fert": 0 },
+    { "key": "shallow", "name": "얕은 바다", "color": [44, 86, 112], "fert": 0 },
+    { "key": "sand", "name": "해안", "color": [201, 186, 140], "fert": 0.35 },
+    { "key": "grass", "name": "초원", "color": [118, 150, 80], "fert": 1 },
+    { "key": "forest", "name": "숲", "color": [70, 104, 56], "fert": 0.65 },
+    { "key": "hills", "name": "구릉", "color": [142, 136, 92], "fert": 0.55 },
+    { "key": "mountain", "name": "산", "color": [122, 113, 102], "fert": 0.15 },
+    { "key": "snow", "name": "설산", "color": [226, 224, 218], "fert": 0 },
+    { "key": "desert", "name": "사막", "color": [208, 176, 108], "fert": 0.2 },
+    { "key": "tundra", "name": "툰드라", "color": [150, 160, 142], "fert": 0.35 }
+  ],
+  "resources": [
+    { "name": "", "color": "#00000000" },
+    { "name": "구리", "color": "#d0803e" },
+    { "name": "철", "color": "#c4ced6" },
+    { "name": "석탄", "color": "#2a2a2a" },
+    { "name": "룬석", "color": "#7fd1c7" }
+  ]
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Chronicle.Sim</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Default game data ships inside the assembly; GameData.LoadFromDirectory can override it for mods. -->
+    <EmbeddedResource Include="Data\*.json" LogicalName="Chronicle.Sim.Data.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+TestResults/
+out/
+
+# Godot
+godot/.godot/
+godot/.mono/
+godot/export_presets.cfg
+*.translation
+
+# local tools
+tools/godot/
