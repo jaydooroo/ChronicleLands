@@ -30,7 +30,7 @@ public sealed partial class World
         int musters = Math.Clamp(1 + x.NCity / 6, 1, 3);
         for (int k = 0; k < musters; k++)
         {
-            double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1) * (border.Has(StructureKind.Barracks) ? 1.2 : 1);
+            double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1) * (border.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(x, "hp"));
             if (str < 6) break;
             border.Pop *= 0.92;
             Armies.Add(NewArmy(x, y.Id, border, str, ArmyState.Muster, -1));
@@ -121,7 +121,7 @@ public sealed partial class World
             if (!a.Alive || !b.Alive) { EndWar(w, ""); continue; }
             int years = Year - w.Start;
             foreach (int g in w.Goals) if (CityById(g)?.Nation == a.Id) w.Score += 3;
-            w.Score -= w.Kind == WarKind.Independence ? 4 : 2;
+            w.Score -= w.Kind == WarKind.Independence ? 4 : 1.5;
             w.Score = Math.Clamp(w.Score, -100, 100);
 
             bool goalsTaken = w.Goals.Count > 0 && w.Goals.All(g => CityById(g) is not { } c || c.Nation == a.Id);

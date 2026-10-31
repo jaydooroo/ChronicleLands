@@ -1,0 +1,135 @@
+// Technologies, per race, for eras 1 to 6 (era 0 is where every race starts). An era is entered once all its
+// technologies are learned (and its need, if any, is met); each costs a third of the era's research cost.
+// effects: atk (soldiers' blows), hp (army size), garrison, walls (defenders on walls), growth, cap (city size), research.
+// unlock: strategic buildings it allows. gear: raises the soldiers' kit one tier. focus: war | growth | science,
+// which decides what a nation studies first.
+{
+  "human": [
+    [
+      { "key": "bronze", "name": "청동 주조", "focus": "war", "effects": { "atk": 0.08 }, "unlock": ["Mine"] },
+      { "key": "irrigation", "name": "관개 농업", "focus": "growth", "effects": { "growth": 0.1, "cap": 0.08 } },
+      { "key": "masonry", "name": "석공술", "focus": "war", "effects": { "walls": 0.05 }, "unlock": ["Walls"] }
+    ],
+    [
+      { "key": "iron", "name": "제철", "focus": "war", "effects": { "atk": 0.1 }, "unlock": ["Forge"], "gear": true },
+      { "key": "writing", "name": "문자", "focus": "science", "effects": { "research": 0.1 }, "unlock": ["Library"] },
+      { "key": "coinage", "name": "화폐", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+    ],
+    [
+      { "key": "castles", "name": "성곽 축조", "focus": "war", "effects": { "walls": 0.075, "garrison": 0.05 } },
+      { "key": "standing_army", "name": "상비군", "focus": "war", "effects": { "hp": 0.1 }, "unlock": ["Barracks"] },
+      { "key": "university", "name": "대학", "focus": "science", "effects": { "research": 0.15 } }
+    ],
+    [
+      { "key": "gunpowder", "name": "화약 무기", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "printing", "name": "인쇄술", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "navigation", "name": "원양 항해", "focus": "growth", "effects": { "cap": 0.08, "growth": 0.05 } }
+    ],
+    [
+      { "key": "rifles", "name": "소총과 총검", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "steam", "name": "증기 기관", "focus": "growth", "effects": { "research": 0.1, "cap": 0.1 } },
+      { "key": "railways", "name": "철도", "focus": "growth", "effects": { "growth": 0.1, "hp": 0.05 } }
+    ],
+    [
+      { "key": "trenches", "name": "참호와 기관총", "focus": "war", "effects": { "walls": 0.1, "garrison": 0.075 } },
+      { "key": "telegraph", "name": "전신", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "medicine", "name": "근대 의학", "focus": "growth", "effects": { "growth": 0.15, "hp": 0.1 } }
+    ]
+  ],
+  "sylvan": [
+    [
+      { "key": "vines", "name": "덩굴 엮기", "focus": "war", "effects": { "walls": 0.05 }, "unlock": ["Walls"] },
+      { "key": "orchards", "name": "열매 가꾸기", "focus": "growth", "effects": { "growth": 0.1, "cap": 0.08 } },
+      { "key": "starsong", "name": "별의 노래", "focus": "science", "effects": { "research": 0.08 }, "unlock": ["Library"] }
+    ],
+    [
+      { "key": "longbow", "name": "장궁", "focus": "war", "effects": { "atk": 0.1 }, "gear": true },
+      { "key": "root_roads", "name": "뿌리 길", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Mine"] },
+      { "key": "living_steel", "name": "생나무 담금질", "focus": "war", "effects": { "atk": 0.05 }, "unlock": ["Forge"] }
+    ],
+    [
+      { "key": "wardens", "name": "고목 수호자", "focus": "war", "effects": { "garrison": 0.075, "walls": 0.05 }, "unlock": ["Barracks"] },
+      { "key": "tree_rings", "name": "나이테 기록", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "blessing", "name": "숲의 축복", "focus": "growth", "effects": { "growth": 0.1, "cap": 0.1 } }
+    ],
+    [
+      { "key": "life_staff", "name": "생명의 지팡이", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "spirit_speech", "name": "정령 대화", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "flowering", "name": "꽃피는 들판", "focus": "growth", "effects": { "cap": 0.1, "growth": 0.05 } }
+    ],
+    [
+      { "key": "crystal_staff", "name": "수정 지팡이", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "great_spirits", "name": "대정령의 가호", "focus": "war", "effects": { "hp": 0.1, "garrison": 0.05 } },
+      { "key": "starlight_library", "name": "별빛 도서관", "focus": "science", "effects": { "research": 0.15 } }
+    ],
+    [
+      { "key": "forest_will", "name": "숲의 의지", "focus": "war", "effects": { "walls": 0.1, "garrison": 0.075 } },
+      { "key": "eternal_tree", "name": "영원의 나무", "focus": "growth", "effects": { "growth": 0.15, "cap": 0.1 } },
+      { "key": "oneness", "name": "합일의 지혜", "focus": "science", "effects": { "research": 0.2 } }
+    ]
+  ],
+  "stonekin": [
+    [
+      { "key": "bronze_forging", "name": "청동 단조", "focus": "war", "effects": { "atk": 0.08 }, "unlock": ["Forge"] },
+      { "key": "tunnelling", "name": "갱도 파기", "focus": "growth", "effects": { "research": 0.05, "cap": 0.05 }, "unlock": ["Mine"] },
+      { "key": "stone_walls", "name": "석벽 쌓기", "focus": "war", "effects": { "walls": 0.06 }, "unlock": ["Walls"] }
+    ],
+    [
+      { "key": "rune_axe", "name": "룬 도끼", "focus": "war", "effects": { "atk": 0.1 }, "gear": true },
+      { "key": "runes", "name": "룬 문자", "focus": "science", "effects": { "research": 0.12 }, "unlock": ["Library"] },
+      { "key": "deep_market", "name": "지하 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+    ],
+    [
+      { "key": "deep_mining", "name": "심층 채굴", "focus": "growth", "effects": { "research": 0.1, "cap": 0.05 } },
+      { "key": "mountain_forts", "name": "산성 요새", "focus": "war", "effects": { "walls": 0.075, "garrison": 0.05 }, "unlock": ["Barracks"] },
+      { "key": "vein_maps", "name": "광맥 지도", "focus": "science", "effects": { "research": 0.1 } }
+    ],
+    [
+      { "key": "hand_cannon", "name": "증기 수포", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "steam_runes", "name": "증기 룬 기관", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "geothermal", "name": "지열 화로", "focus": "growth", "effects": { "cap": 0.1, "growth": 0.05 } }
+    ],
+    [
+      { "key": "rune_plate", "name": "룬 갑주", "focus": "war", "effects": { "hp": 0.15 }, "gear": true },
+      { "key": "golem_workers", "name": "골렘 일꾼", "focus": "growth", "effects": { "cap": 0.1, "growth": 0.1 } },
+      { "key": "machine_archive", "name": "기계 문서고", "focus": "science", "effects": { "research": 0.15 } }
+    ],
+    [
+      { "key": "steel_citadels", "name": "강철 성채", "focus": "war", "effects": { "walls": 0.1, "garrison": 0.075 } },
+      { "key": "under_cities", "name": "지하 대도시", "focus": "growth", "effects": { "cap": 0.15, "growth": 0.1 } },
+      { "key": "deep_runes", "name": "심층 룬학", "focus": "science", "effects": { "research": 0.2 } }
+    ]
+  ],
+  "tusk": [
+    [
+      { "key": "iron_axe", "name": "철 도끼", "focus": "war", "effects": { "atk": 0.08 } },
+      { "key": "stockade", "name": "말뚝 울타리", "focus": "war", "effects": { "walls": 0.05 }, "unlock": ["Walls"] },
+      { "key": "hunting_songs", "name": "사냥 노래", "focus": "growth", "effects": { "growth": 0.1 }, "unlock": ["Mine"] }
+    ],
+    [
+      { "key": "battle_axe", "name": "전투 도끼", "focus": "war", "effects": { "atk": 0.1 }, "unlock": ["Forge"], "gear": true },
+      { "key": "beast_taming", "name": "짐승 길들이기", "focus": "war", "effects": { "hp": 0.1 }, "unlock": ["Barracks"] },
+      { "key": "raid_markets", "name": "약탈 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+    ],
+    [
+      { "key": "chief_banners", "name": "대족장의 깃발", "focus": "war", "effects": { "garrison": 0.075, "hp": 0.05 } },
+      { "key": "storytellers", "name": "이야기꾼", "focus": "science", "effects": { "research": 0.12 }, "unlock": ["Library"] },
+      { "key": "pastures", "name": "유목 목초지", "focus": "growth", "effects": { "growth": 0.1, "cap": 0.08 } }
+    ],
+    [
+      { "key": "blood_rites", "name": "피의 의식", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "bone_reading", "name": "뼈 점술", "focus": "science", "effects": { "research": 0.15 } },
+      { "key": "great_wagons", "name": "대이동 수레", "focus": "growth", "effects": { "cap": 0.1, "growth": 0.05 } }
+    ],
+    [
+      { "key": "iron_glaive", "name": "철 언월도", "focus": "war", "effects": { "atk": 0.15 }, "gear": true },
+      { "key": "great_host", "name": "대군세 편제", "focus": "war", "effects": { "hp": 0.15, "garrison": 0.05 } },
+      { "key": "loot_scholars", "name": "전리품 학자", "focus": "science", "effects": { "research": 0.15 } }
+    ],
+    [
+      { "key": "steppe_forts", "name": "초원 요새", "focus": "war", "effects": { "walls": 0.1, "garrison": 0.075 } },
+      { "key": "relay_posts", "name": "제국 역참", "focus": "growth", "effects": { "growth": 0.15, "cap": 0.1 } },
+      { "key": "imperial_archive", "name": "제국 문서고", "focus": "science", "effects": { "research": 0.2 } }
+    ]
+  ]
+}

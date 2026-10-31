@@ -100,6 +100,7 @@ public sealed partial class World
             if (n.Era > 0 && peak > 250 && n.Pop < peak * 0.4 && Year > n.CollapseUntil)
             {
                 n.Era--;
+                ForgetBeyondEra(n);
                 n.Rp = 0;
                 n.CollapseUntil = Year + 40;
                 Emit(EventType.Collapse, 3, n, text: EraName(n));

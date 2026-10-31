@@ -46,8 +46,8 @@ public sealed partial class World
         return a;
     }
 
-    /// <summary>Soldiers of a nation with a forge strike harder.</summary>
-    float Forged(Nation n) => NationHas(n, StructureKind.Forge) ? 1.15f : 1f;
+    /// <summary>Soldiers strike harder with a forge in the nation and with weapon technologies.</summary>
+    float Forged(Nation n) => (NationHas(n, StructureKind.Forge) ? 1.15f : 1f) * (1 + (float)Tech(n, "atk"));
 
     /// <summary>Rows of six behind and around the standard.</summary>
     static (float, float) FormationOffset(int slot, int count)

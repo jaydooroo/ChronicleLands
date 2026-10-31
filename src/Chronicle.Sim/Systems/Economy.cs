@@ -73,6 +73,7 @@ public sealed partial class World
             }
         double cap = f * 11 * (1 + n.Era * 0.35) + 12;
         if (c.Has(StructureKind.Market)) cap *= 1.12;
+        cap *= 1 + Tech(n, "cap");
         if (c.BlessUntil > Year) cap *= 1.6;
         if (c.FamineUntil > Year) cap *= 0.35;
         if (race.Key == "tusk" && Year - n.LastWar > 30) cap *= 0.85;
@@ -85,7 +86,7 @@ public sealed partial class World
         {
             var n = Nations[c.Nation];
             c.Cap = Capacity(c, n);
-            if (c.Pop < c.Cap) c.Pop += c.Pop * 0.045 * Eff(n, Stat.Growth) * (1 - c.Pop / c.Cap) + 0.3;
+            if (c.Pop < c.Cap) c.Pop += c.Pop * 0.045 * Eff(n, Stat.Growth) * (1 + Tech(n, "growth")) * (1 - c.Pop / c.Cap) + 0.3;
             else c.Pop -= (c.Pop - c.Cap) * 0.15;
             if (c.Pop < 3) c.Pop = 3;
         }
@@ -127,6 +128,7 @@ public sealed partial class World
                 ? 1 + Math.Min(diff * 2, 1.5) + 0.12 * n.Learned.Count
                 : 1 + Math.Min(diff, 1);
             if (n.InspiredUntil > Year) rp *= 1.5;
+            rp *= 1 + Tech(n, "research");
             if (n.TributeTo >= 0 && n.TributeUntil > Year && Nations[n.TributeTo].Alive)
             {
                 // A beaten nation hands part of its learning (scholars, books, gold for academies) to the victor.
@@ -135,23 +137,40 @@ public sealed partial class World
             }
             n.RpRate = rp;
             n.Rp += rp;
-            if (n.Rp < next.Cost) continue;
+            // Study the next era's technologies one at a time; the era begins once all of them are known.
+            while (n.Era < Data.MaxEra && Advance(n)) { }
+        }
+    }
 
-            if (need != null && !NeedMet(n, need))
+    /// <summary>Learns one technology, or enters the next era once they are all known. False when nothing more happens this year.</summary>
+    bool Advance(Nation n)
+    {
+        var race = RaceOf(n);
+        if (ChooseTech(n) is { } tech)
+        {
+            double cost = TechCost(n, n.Era + 1);
+            if (n.Rp < cost) return false;
+            n.Rp -= cost;
+            Learn(n, tech);
+            return true;
+        }
+
+        var need = race.Needs[n.Era + 1];
+        if (need != null && !NeedMet(n, need))
+        {
+            n.Rp = Math.Min(n.Rp, TechCost(n, n.Era + 1));
+            n.StalledRes = need.Res;
+            string label = NeedLabel(need);
+            if (n.Stalled != label)
             {
-                n.Rp = next.Cost;
-                n.StalledRes = need.Res;
-                string label = NeedLabel(need);
-                if (n.Stalled != label)
-                {
-                    n.Stalled = label;
-                    Emit(EventType.ResearchStalled, 1, n, text: EraName(n, n.Era + 1), text2: label);
-                }
-                continue;
+                n.Stalled = label;
+                Emit(EventType.ResearchStalled, 1, n, text: EraName(n, n.Era + 1), text2: label);
             }
+            return false;
+        }
 
+        {
             n.Era++;
-            n.Rp = 0;
             n.Stalled = null;
             n.StalledRes = 0;
             string sage = "";
@@ -167,6 +186,7 @@ public sealed partial class World
             }
             else Emit(EventType.EraEntered, 1, n, person: sage, text: EraName(n));
         }
+        return true;
     }
 
     void Expand()

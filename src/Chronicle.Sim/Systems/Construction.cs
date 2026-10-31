@@ -48,15 +48,17 @@ public sealed partial class World
         bool border = foe >= 0;
         bool threatened = border && (AtWar(n.Id, foe) || GetRelation(n, Nations[foe]) < -20 || Nations[foe].MobilizeTarget == n.Id);
         bool capital = n.Capital == c.Id;
-        if ((threatened || capital) && n.Era >= 1 && !c.Has(StructureKind.Walls)) return StructureKind.Walls;
+        // Watchtowers need no learning; everything else waits for the technology that allows it.
+        bool Can(StructureKind k) => !c.Has(k) && n.Unlocked.Contains(k);
+        if ((threatened || capital) && Can(StructureKind.Walls)) return StructureKind.Walls;
         if (border && !c.Has(StructureKind.Tower)) return StructureKind.Tower;
-        if (capital && !c.Has(StructureKind.Barracks)) return StructureKind.Barracks;
-        if (!c.Has(StructureKind.Mine) && OreNear(c, n) >= 0) return StructureKind.Mine;
-        if (n.Era >= 2 && !c.Has(StructureKind.Forge) && (capital || c.Pop >= 200)) return StructureKind.Forge;
-        if (c.Pop >= 150 && !c.Has(StructureKind.Market)) return StructureKind.Market;
-        if (n.Era >= 1 && !c.Has(StructureKind.Library) && (capital || c.Pop >= 250)) return StructureKind.Library;
-        if (border && c.Pop >= 200 && !c.Has(StructureKind.Barracks)) return StructureKind.Barracks;
-        if (border && n.Era >= 1 && !c.Has(StructureKind.Walls)) return StructureKind.Walls;
+        if (capital && Can(StructureKind.Barracks)) return StructureKind.Barracks;
+        if (Can(StructureKind.Mine) && OreNear(c, n) >= 0) return StructureKind.Mine;
+        if (Can(StructureKind.Forge) && (capital || c.Pop >= 200)) return StructureKind.Forge;
+        if (c.Pop >= 150 && Can(StructureKind.Market)) return StructureKind.Market;
+        if (Can(StructureKind.Library) && (capital || c.Pop >= 250)) return StructureKind.Library;
+        if (border && c.Pop >= 200 && Can(StructureKind.Barracks)) return StructureKind.Barracks;
+        if (border && Can(StructureKind.Walls)) return StructureKind.Walls;
         return null;
     }
 

@@ -41,7 +41,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, soundButton = null!, slowButton = null!;
+    Button tabNow = null!, tabHistory = null!, tabTech = null!, soundButton = null!, slowButton = null!;
     Label slowLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
@@ -80,6 +80,9 @@ public partial class Hud : Control
         "• [b]전쟁 점수[/b]: 승리한 전투, 함락, 목표를 오래 쥐고 있는 것이 점수를 올리고, 시간은 방어 측 편입니다. 국가 정보 창에서 점수 막대를 볼 수 있습니다.\n" +
         "• [b]조약[/b]: 점수가 한쪽으로 기울면 조약으로 끝납니다. 공격 측 승리는 [b]목표 도시 할양과 10년 조공[/b], 방어 측 승리는 [b]점령지 반환과 5년 배상[/b], 오래 교착되면 [b]현상 유지[/b]. 이후 20년 휴전과 15년 평화가 이어지고, 군대는 초록 점선을 따라 귀환합니다.\n" +
         "• [b]지형[/b]: 인간은 평지, 실반은 숲, 바위족은 산, 엄니족은 초원과 사막에서 더 강합니다.\n\n" +
+        "[font_size=17][b]기술[/b][/font_size]\n" +
+        "시대마다 종족 고유의 기술이 3개 있습니다. 나라는 기술을 하나씩 연구하고, [b]한 시대의 기술을 모두 익히면 그 시대에 들어섭니다[/b]. 위협받는 나라는 군사 기술을, 도시가 꽉 찬 나라는 성장 기술을, 나머지는 학문을 먼저 연구합니다. " +
+        "기술마다 공격·병력·수비대·성벽·성장·인구 한도·연구 보너스가 쌓이고, 일부는 [b]건물을 지을 수 있게[/b] 하거나 [b]병사 장비를 바꿉니다[/b](머스킷, 수정 지팡이, 룬 갑주 등). 국가 정보의 [b]기술[/b] 탭에서 전체 트리를 볼 수 있습니다. 문명이 무너지면 그 시대의 기술을 잃습니다.\n\n" +
         "[font_size=17][b]건물[/b][/font_size]\n" +
         "도시는 자라면서 집과 밭 말고도 필요한 곳에 [b]전략 건물[/b]을 짓습니다. 적대적인 국경에는 성벽과 망루를 먼저, 수도에는 병영을, 광석이 있으면 광산을 짓습니다. " +
         "[b]성벽[/b] 수비병이 훨씬 잘 버팀 · [b]망루[/b] 국경에 서서 수비대와 방어를 높임 · [b]병영[/b] 수비대와 여기서 꾸린 군대 +20% · [b]대장간[/b] 나라 전체 병사 공격력 +15% · " +
@@ -234,8 +237,11 @@ public partial class Hud : Control
         tabHistory = new Button { Text = "연표", ToggleMode = true, FocusMode = FocusModeEnum.None };
         tabNow.Pressed += () => { detailTab = "now"; Refresh(); };
         tabHistory.Pressed += () => { detailTab = "hist"; Refresh(); };
+        tabTech = new Button { Text = "기술", ToggleMode = true, FocusMode = FocusModeEnum.None };
+        tabTech.Pressed += () => { detailTab = "tech"; Refresh(); };
         tabs.AddChild(tabNow);
         tabs.AddChild(tabHistory);
+        tabs.AddChild(tabTech);
         col.AddChild(tabs);
 
         detail = MakeRich(300, false);
@@ -326,6 +332,13 @@ public partial class Hud : Control
         Refresh();
     }
 
+    /// <summary>Opens a tab of the nation panel: now, hist or tech.</summary>
+    public void ShowTab(string tab)
+    {
+        detailTab = tab;
+        if (world != null) Refresh();
+    }
+
     public void ShowSlowMo(bool on)
     {
         if (slowLabel.Visible != on) slowLabel.Visible = on;
@@ -401,6 +414,7 @@ public partial class Hud : Control
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");
+        tabTech.SetPressedNoSignal(detailTab == "tech");
 
         var alive = world.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
         var sb = new StringBuilder();
@@ -414,7 +428,12 @@ public partial class Hud : Control
         nations.Text = sb.ToString();
 
         detail.Text = Main.Selected >= 0 && Main.Selected < world.Nations.Count
-            ? (detailTab == "hist" ? NationHistory(world.Nations[Main.Selected]) : NationNow(world.Nations[Main.Selected]))
+            ? detailTab switch
+            {
+                "hist" => NationHistory(world.Nations[Main.Selected]),
+                "tech" => NationTechs(world.Nations[Main.Selected]),
+                _ => NationNow(world.Nations[Main.Selected]),
+            }
             : WorldSummary(alive);
 
         sb.Clear();
@@ -465,13 +484,17 @@ public partial class Hud : Control
         if (!n.Alive) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]이미 사라진 나라입니다.[/color]");
         sb.AppendLine($"{Muted("지도자")} {n.Leader.Name} ({world.Data.Traits[n.Leader.Trait].Name})");
         sb.AppendLine($"{Muted("인구")} {n.Pop * 50:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
-        sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}   {Muted("장비")} {GearName(race.Key, Sprites.Tier(n.Era))}");
+        sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}   {Muted("장비")} {GearName(race.Key, n.GearTier)}");
         if (n.Era < world.Data.MaxEra)
         {
-            double cost = world.Data.Eras[n.Era + 1].Cost;
+            double cost = world.TechCost(n, n.Era + 1);
             int pct = (int)Math.Clamp(n.Rp / cost * 100, 0, 100);
             string bar = new string('█', pct / 5) + new string('░', 20 - pct / 5);
-            sb.AppendLine($"{Muted("시대")} {world.EraName(n)} → {world.EraName(n, n.Era + 1)}");
+            var techs = race.Techs[n.Era + 1];
+            int known = techs.Count(t => n.Techs.Contains(t.Key));
+            sb.AppendLine($"{Muted("시대")} {world.EraName(n)} → {world.EraName(n, n.Era + 1)} {Muted($"(기술 {known}/{techs.Length})")}");
+            string studying = world.TechByKey(n, n.Researching)?.Name ?? (known == techs.Length ? "다음 시대 준비" : "-");
+            sb.AppendLine($"{Muted("연구 중")} {studying}");
             sb.AppendLine($"[color=#{Palette.Hex(Palette.Accent)}]{bar}[/color] {n.Rp:N0}/{cost:N0} (연 +{n.RpRate:0.0})");
             if (n.Stalled != null) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]{n.Stalled} 부족으로 연구 정체[/color]");
         }
@@ -510,6 +533,36 @@ public partial class Hud : Control
             string status = NationText.Relation(world, n, m);
             var c = status == "전쟁" ? Palette.War : status == "우호" ? Palette.Peace : status == "긴장" ? Palette.Accent : Palette.Muted;
             sb.AppendLine($"  {N(m)}  [color=#{Palette.Hex(c)}]{status} {world.GetRelation(n, m):0}[/color]");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The nation's technology tree: every era of its race, each technology learned, in progress or still ahead.</summary>
+    string NationTechs(Nation n)
+    {
+        var race = world.RaceOf(n);
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=18][b]{N(n)}[/b][/font_size]");
+        sb.AppendLine(Muted($"{race.Name}의 기술 · 한 시대의 기술을 모두 익히면 그 시대에 들어섭니다."));
+        sb.AppendLine($"{Muted("장비")} {GearName(race.Key, n.GearTier)}");
+        string Pct(string k) => World.Tech(n, k) > 0 ? $"{World.Tech(n, k) * 100:0}%" : "";
+        var bonus = new[] { ("공격", "atk"), ("병력", "hp"), ("수비대", "garrison"), ("성벽", "walls"), ("성장", "growth"), ("인구 한도", "cap"), ("연구", "research") }
+            .Where(b => World.Tech(n, b.Item2) > 0).Select(b => $"{b.Item1} +{Pct(b.Item2)}");
+        sb.AppendLine($"{Muted("누적 효과")} {(bonus.Any() ? string.Join(", ", bonus) : "없음")}");
+        for (int e = 1; e < race.Techs.Length; e++)
+        {
+            bool done = e <= n.Era, next = e == n.Era + 1;
+            var head = done ? Palette.Peace : next ? Palette.Accent : Palette.Muted;
+            sb.AppendLine();
+            sb.AppendLine($"[color=#{Palette.Hex(head)}][b]{world.EraName(n, e)}[/b][/color]{(done ? Muted(" · 완료") : next ? Muted(" · 연구 중인 시대") : "")}");
+            foreach (var t in race.Techs[e])
+            {
+                bool learned = n.Techs.Contains(t.Key), studying = n.Researching == t.Key;
+                string mark = learned ? $"[color=#{Palette.Hex(Palette.Peace)}]✔[/color]" : studying ? $"[color=#{Palette.Hex(Palette.Accent)}]▶[/color]" : Muted("·");
+                string name = learned || studying ? t.Name : Muted(t.Name);
+                string progress = studying ? $" {Muted($"{n.Rp / world.TechCost(n, e) * 100:0}%")}" : "";
+                sb.AppendLine($" {mark} {name}{progress}  {Muted(World.TechSummary(t))}");
+            }
         }
         return sb.ToString();
     }

@@ -46,6 +46,25 @@ public sealed class RaceDef : StatMods
     public string[] Eras { get; set; } = [];
     public NeedDef?[] Needs { get; set; } = [];
     public double[] TerrainMod { get; set; } = [];
+    /// <summary>Technologies by era (index 0 is empty: every race starts there). Filled from techs.json.</summary>
+    public TechDef[][] Techs { get; set; } = [];
+}
+
+/// <summary>A technology: learned on the way into its era, with small lasting effects (see techs.json).</summary>
+public sealed class TechDef
+{
+    public string Key { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>war, growth or science: what kind of nation studies it first.</summary>
+    public string Focus { get; set; } = "science";
+    /// <summary>atk, hp, garrison, walls, growth, cap, research: fractions added to the nation's bonuses.</summary>
+    public Dictionary<string, double> Effects { get; set; } = [];
+    /// <summary>Strategic buildings it allows, by StructureKind name.</summary>
+    public string[] Unlock { get; set; } = [];
+    /// <summary>Raises the soldiers' kit one tier.</summary>
+    public bool Gear { get; set; }
+    /// <summary>Set on load: the era it belongs to.</summary>
+    public int Era { get; set; }
 }
 
 public sealed class EraStep
@@ -111,12 +130,13 @@ public sealed class GameData
     public static GameData LoadDefault()
     {
         var asm = typeof(GameData).Assembly;
-        return Parse(ReadResource(asm, "races.json"), ReadResource(asm, "rules.json"));
+        return Parse(ReadResource(asm, "races.json"), ReadResource(asm, "rules.json"), ReadResource(asm, "techs.json"));
     }
 
     /// <summary>Loads races.json and rules.json from a folder, for mods or balance experiments.</summary>
     public static GameData LoadFromDirectory(string dir) =>
-        Parse(File.ReadAllText(Path.Combine(dir, "races.json")), File.ReadAllText(Path.Combine(dir, "rules.json")));
+        Parse(File.ReadAllText(Path.Combine(dir, "races.json")), File.ReadAllText(Path.Combine(dir, "rules.json")),
+            File.Exists(Path.Combine(dir, "techs.json")) ? File.ReadAllText(Path.Combine(dir, "techs.json")) : ReadResource(typeof(GameData).Assembly, "techs.json"));
 
     static string ReadResource(Assembly asm, string file)
     {
@@ -126,7 +146,7 @@ public sealed class GameData
         return r.ReadToEnd();
     }
 
-    static GameData Parse(string racesJson, string rulesJson)
+    static GameData Parse(string racesJson, string rulesJson, string techsJson)
     {
         var races = JsonSerializer.Deserialize<RacesFile>(racesJson, Json) ?? throw new InvalidDataException("races.json is empty.");
         var rules = JsonSerializer.Deserialize<RulesFile>(rulesJson, Json) ?? throw new InvalidDataException("rules.json is empty.");
@@ -140,6 +160,13 @@ public sealed class GameData
             Terrain = rules.Terrain,
             Resources = rules.Resources,
         };
+        var techs = JsonSerializer.Deserialize<Dictionary<string, TechDef[][]>>(techsJson, Json) ?? [];
+        foreach (var r in data.Races)
+        {
+            var eras = techs.TryGetValue(r.Key, out var t) ? t : [];
+            r.Techs = [[], .. eras];
+            for (int e = 1; e < r.Techs.Length; e++) foreach (var tech in r.Techs[e]) tech.Era = e;
+        }
         data.Validate();
         return data;
     }
@@ -156,6 +183,8 @@ public sealed class GameData
             if (r.Eras.Length != Eras.Length || r.Needs.Length != Eras.Length)
                 throw new InvalidDataException($"Race '{r.Key}' needs {Eras.Length} era names and needs.");
             if (r.Syllables.Length == 0) throw new InvalidDataException($"Race '{r.Key}' has no name syllables.");
+            if (r.Techs.Length != Eras.Length || r.Techs.Skip(1).Any(e => e.Length == 0))
+                throw new InvalidDataException($"Race '{r.Key}' needs technologies for each of eras 1 to {MaxEra} in techs.json.");
         }
     }
 }

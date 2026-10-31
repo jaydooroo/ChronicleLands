@@ -177,7 +177,7 @@ public sealed partial class World
                 if (src == null || src.Pop < 35) src = n.Cities.Where(c => c.Pop >= 35).OrderByDescending(c => c.Pop).FirstOrDefault();
                 if (src == null) continue;
 
-                double str = src.Pop * 0.25 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (horde ? 1.3 : 1) * (src.Has(StructureKind.Barracks) ? 1.2 : 1);
+                double str = src.Pop * 0.25 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (horde ? 1.3 : 1) * (src.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(n, "hp"));
                 src.Pop *= 0.88;
                 int general = Rng.Chance(0.3) ? AddPerson(GenName(n.Race, 2), "장군", n.Id) : -1;
                 var army = NewArmy(n, enemy.Id, src, str, ArmyState.March, general);
@@ -270,7 +270,7 @@ public sealed partial class World
     {
         var n = Nations[c.Nation];
         return Math.Max(1, c.Pop * 0.13 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (n.Capital == c.Id ? 1.4 : 1)
-            * (c.Has(StructureKind.Tower) ? 1.15 : 1) * (c.Has(StructureKind.Barracks) ? 1.2 : 1));
+            * (c.Has(StructureKind.Tower) ? 1.15 : 1) * (c.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(n, "garrison")));
     }
 
     /// <summary>How much harder a defender on the walls is to kill: walls, high ground (stonekin fortresses most of all) and home terrain.</summary>
@@ -279,8 +279,8 @@ public sealed partial class World
         var defender = Nations[c.Nation];
         var t = (Terrain)Terr[Idx(c.X, c.Y)];
         double fort = t is Terrain.Hills or Terrain.Mountain ? (RaceOf(defender).Key == "stonekin" ? 1.7 : 1.15) : 1;
-        return 1.15 * fort * RaceOf(defender).TerrainMod[(int)t] * (RaceOf(Nations[attacker]).Key == "tusk" ? 1.2 : 1)
-            * (c.Has(StructureKind.Walls) ? 1.4 : 1) * (c.Has(StructureKind.Tower) ? 1.1 : 1);
+        return 1.05 * fort * RaceOf(defender).TerrainMod[(int)t] * (RaceOf(Nations[attacker]).Key == "tusk" ? 1.2 : 1)
+            * (c.Has(StructureKind.Walls) ? 1.4 : 1) * (c.Has(StructureKind.Tower) ? 1.1 : 1) * (1 + Tech(defender, "walls"));
     }
 
     /// <summary>

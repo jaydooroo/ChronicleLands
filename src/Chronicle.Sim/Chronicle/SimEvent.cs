@@ -8,7 +8,7 @@ public enum EventType
     KhanRises, ClanJoined, ClansScatter, GeneralFamous, GeneralFell,
     GodBless, GodFamine, GodPlague, GodSage, GodDiscord, GodPeace, GodNewTribe,
     AllianceFormed, AllianceJoined, AllianceLeft, AllianceDissolved, CallToArms,
-    Mobilized, StoodDown,
+    Mobilized, StoodDown, TechFirst,
 }
 
 /// <summary>

@@ -94,6 +94,7 @@ public partial class Main : Node
                 case "--shotat": shotAt = int.Parse(value); break;
                 case "--demo-battle": demoBattle = true; break;
                 case "--war": focusWar = true; break;
+                case "--tab": hud.ShowTab(value); break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }

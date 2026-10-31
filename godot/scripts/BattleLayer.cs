@@ -54,7 +54,7 @@ public partial class BattleLayer : Node2D
         switch (cue.Kind)
         {
             case CueKind.Death when cue.NationA >= 0 && fallers.Count < MaxFallers:
-                fallers.Add(new Faller(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, World.Nations[cue.NationA].Race, Sprites.Tier(World.Nations[cue.NationA].Era), now, cue.FacesLeft));
+                fallers.Add(new Faller(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, World.Nations[cue.NationA].Race, World.Nations[cue.NationA].GearTier, now, cue.FacesLeft));
                 break;
             case CueKind.Battle when cue.NationA >= 0:
                 routs.Add(new Rout(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, now));

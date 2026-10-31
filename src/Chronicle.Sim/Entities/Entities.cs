@@ -44,6 +44,17 @@ public sealed class Nation
 
     // Race mechanics.
     public HashSet<int> Learned { get; } = [];
+
+    /// <summary>Keys of the technologies it knows (see techs.json).</summary>
+    public HashSet<string> Techs { get; } = [];
+    /// <summary>The technology its scholars are working on, or null between eras.</summary>
+    public string? Researching { get; set; }
+    /// <summary>Sum of its technologies' effects, by effect name (atk, hp, garrison, walls, growth, cap, research).</summary>
+    public Dictionary<string, double> TechBonus { get; } = [];
+    /// <summary>Buildings its technologies allow.</summary>
+    public HashSet<StructureKind> Unlocked { get; } = [];
+    /// <summary>How many kit upgrades it has learned, 0 to 3: the soldiers' gear tier.</summary>
+    public int GearTier { get; set; }
     public int Gov { get; set; }
     public double Glory { get; set; }
     public int LastWar { get; set; }

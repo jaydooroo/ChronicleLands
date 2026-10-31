@@ -178,7 +178,8 @@ public class ArmyTests
         Assert.NotEmpty(treaties);
         Assert.Contains(treaties, r => r.How.Contains("할양") || r.How.Contains("조공"));
         Assert.Contains(treaties, r => r.How.Contains("배상") || r.How.Contains("반환") || r.How.Contains("독립"));
-        Assert.True(treaties.Average(r => r.Dead) < 100_000, "Wars kill implausibly many");
+        // Late eras field far larger armies (era strength and army technologies), so modern wars are bloodier.
+        Assert.True(treaties.Average(r => r.Dead) < 150_000, "Wars kill implausibly many");
     }
 
     [Fact]
@@ -356,6 +357,32 @@ public class SoldierTests
         Assert.Equal(w.StateHash(), replayed.StateHash());
         var loaded = SaveGame.FromJson(SaveGame.From(w).ToJson()).Load(Data);
         Assert.Equal(w.StateHash(), loaded.StateHash());
+    }
+}
+
+public class TechnologyTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void AnEraBeginsOnlyOnceAllItsTechnologiesAreKnown()
+    {
+        var w = new World(Data, 4);
+        int firsts = 0;
+        w.EventRaised += e => { if (e.Type == EventType.TechFirst) firsts++; };
+        for (int century = 0; century < 4; century++)
+        {
+            w.AdvanceYears(100);
+            foreach (var n in w.Nations.Where(n => n.Alive))
+            {
+                var race = w.RaceOf(n);
+                for (int e = 1; e <= n.Era; e++)
+                    Assert.All(race.Techs[e], t => Assert.Contains(t.Key, n.Techs));
+                Assert.DoesNotContain(race.Techs.Skip(n.Era + 2).SelectMany(e => e), t => n.Techs.Contains(t.Key));
+                Assert.Equal(Math.Min(3, race.Techs.SelectMany(e => e).Count(t => t.Gear && n.Techs.Contains(t.Key))), n.GearTier);
+            }
+        }
+        Assert.True(firsts > 20, $"Only {firsts} technologies were ever invented");
     }
 }
 
