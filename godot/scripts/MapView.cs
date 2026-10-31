@@ -471,7 +471,7 @@ public partial class MapView : Node2D
             {
                 var off = new Vector2((k % 2 == 0 ? -1 : 1) * (k + 1) / 2 * 0.55f, k * 0.28f - 0.2f);
                 float bob = Mathf.Sin((float)(now * 2.2 + k * 1.3 + a.Id)) * TS * 0.04f;
-                Sprites.Draw(this, Sprites.Ship(n.Race, n.Era), (head + off) * TS + new Vector2(0, bob), sq, Palette.Of(n), 1, left);
+                Sprites.Draw(this, Sprites.Ship(n.Race, Sprites.WarRole(n.Era)), (head + off) * TS + new Vector2(0, bob), sq, Palette.Of(n), 1, left);
             }
         }
 

@@ -151,15 +151,20 @@ public static class Sprites
         return s;
     }
 
-    /// <summary>A ship in a race's style: 0 oared boat (first three eras), 1 sailing ship (next two), 2 late-era vessel.</summary>
-    public static SpritePair Ship(int race, int era)
+    public enum ShipRole { Fishing, Trade, War, LateWar }
+
+    /// <summary>A ship in a race's style for a role; the sheet's columns follow <see cref="ShipRole"/>.</summary>
+    public static SpritePair Ship(int race, ShipRole role)
     {
         race = Math.Clamp(race, 0, 3);
-        int tier = era <= 2 ? 0 : era <= 4 ? 1 : 2;
-        if (!structureCache.TryGetValue((race, -10 - tier), out var s))
-            structureCache[(race, -10 - tier)] = s = new SpritePair(ships, shipsCloth, new Rect2(tier * ShipW, race * ShipH, ShipW, ShipH));
+        int col = (int)role;
+        if (!structureCache.TryGetValue((race, -10 - col), out var s))
+            structureCache[(race, -10 - col)] = s = new SpritePair(ships, shipsCloth, new Rect2(col * ShipW, race * ShipH, ShipW, ShipH));
         return s;
     }
+
+    /// <summary>Warships: the late design (steamer, glowing leaf ship, ironclad, iron galley) from the sixth era.</summary>
+    public static ShipRole WarRole(int era) => era >= 5 ? ShipRole.LateWar : ShipRole.War;
 
     public static SpritePair Cart => cartSprite;
     public static Texture2D? Icon(Tool tool) => icons.GetValueOrDefault(tool);

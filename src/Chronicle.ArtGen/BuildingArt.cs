@@ -310,54 +310,163 @@ public static class BuildingArt
     /// <summary>Columns of the structures sheet, matching StructureKind from Tower onwards (walls have their own strip).</summary>
     public static readonly string[] StructureKinds = ["tower", "barracks", "forge", "library", "market", "mine", "port"];
 
-    public const int ShipW = 24, ShipH = 16, ShipTiers = 3;
+    public const int ShipW = 24, ShipH = 16, ShipTiers = 4;
+    /// <summary>Columns of the ships sheet: what each ship is for.</summary>
+    public static readonly string[] ShipRoles = ["fishing", "trade", "war", "war_late"];
+
+    static readonly Mat Sailcloth = M("f4ead0", "dccda6", "b4a37e", "80715a");
+    static readonly Mat Iron = M("9aa2aa", "6e767e", "4c535a", "30363c");
+
+    /// <summary>A hull from x0 to x1, narrowing towards the keel over <paramref name="depth"/> rows below the rail.</summary>
+    static void Hull(Painter p, int x0, int x1, int rail, int depth, Mat m, bool banded = false)
+    {
+        for (int r = 0; r < depth; r++)
+            for (int x = x0 + r; x <= x1 - r; x++)
+                p.Dot(x, rail + r, m, r == 0 ? 0 : r == depth - 1 ? 3 : x > (x0 + x1) / 2 + 3 ? 2 : 1);
+        for (int x = x0; x <= x1; x++) p.Dot(x, rail, Dark, 2);
+        if (banded) for (int x = x0 + 3; x < x1 - 2; x += 4) for (int r = 1; r < depth - 1; r++) p.Dot(x, rail + r, Iron, 1);
+    }
+
+    static void Sail(Painter p, int mast, int top, int bottom, int half, Mat m)
+    {
+        for (int y = top; y <= bottom; y++)
+            for (int x = mast - half; x <= mast + half; x++)
+                p.Dot(x, y, m, x == mast - half ? 0 : x >= mast + half - 1 ? 2 : 1);
+    }
+
+    static void Oars(Painter p, int x0, int x1, int rail)
+    {
+        for (int x = x0; x <= x1; x += 3) p.Line(x, rail + 2, x - 2, rail + 5, Timber, 2);
+    }
 
     /// <summary>
-    /// A ship for armies, traders and colonists at sea. Tier 0: oared boat with a small sail; 1: a sailing ship;
-    /// 2: the late-era vessel (steamer for humans and stonekin, glowing leaf-sail for sylvans, iron war galley for tusks).
-    /// The sail is cloth, in the nation's colour. The waterline is row 14.
+    /// A ship for a role, in a race's style. Fishing boats work near ports; trade ships carry merchants and colonists;
+    /// warships carry armies, and from the sixth era the late warship (steamer, glowing leaf ship, ironclad, iron galley).
+    /// The nation's colour shows on flags, sail bands and the warships' sails. The waterline is row 14.
     /// </summary>
-    public static (Canvas body, Canvas cloth) PaintShip(string race, int tier)
+    public static (Canvas body, Canvas cloth) PaintShip(string race, int role)
     {
         var p = new Painter(ShipW, ShipH);
-        var hull = race switch { "sylvan" => Bark, "stonekin" => tier >= 1 ? Rock : Planks, _ => Planks };
-        // The hull narrows towards the keel; a dark rail along the top.
-        for (int r = 0; r < 4; r++)
-            for (int x = 2 + r; x <= 21 - r; x++) p.Dot(x, 10 + r, hull, r == 0 ? 0 : r == 3 ? 3 : x > 15 ? 2 : 1);
-        for (int x = 2; x <= 21; x++) p.Dot(x, 10, Dark, 2);
-        if (race == "tusk") { p.Line(21, 10, 23, 7, Bone, 0); p.Line(2, 10, 0, 7, Bone, 1); } // tusk prow and stern
-        if (race == "sylvan") { p.Dot(1, 9, Leaves, 1); p.Dot(22, 9, Leaves, 1); }           // leaf-curled ends
+        switch (race, role)
+        {
+            // Humans: a rowing boat with a net, a cog with a cream sail, a warship with a striped sail and shields, a steamer.
+            case ("human", 0):
+                Hull(p, 4, 19, 10, 4, Planks);
+                p.Line(9, 3, 9, 10, Timber, 1);
+                for (int y = 4; y < 9; y++) for (int x = 10; x <= 13; x++) if ((x + y) % 2 == 0) p.Dot(x, y, Bone, 2); // the net
+                p.Box(15, 8, 3, 2, Planks, 1);
+                break;
+            case ("human", 1):
+                Hull(p, 2, 21, 10, 4, Planks);
+                p.Line(11, 0, 11, 10, Timber, 1);
+                Sail(p, 11, 1, 8, 5, Sailcloth);
+                p.Box(3, 8, 3, 2, Planks, 1); p.Box(17, 8, 3, 2, Cloth, 1); // cargo, one bale in the nation's colour
+                p.Flag(11, 0, 1, 3);
+                break;
+            case ("human", 2):
+                Hull(p, 1, 22, 10, 4, Planks);
+                foreach (int m in new[] { 8, 15 }) { p.Line(m, 0, m, 10, Timber, 1); Sail(p, m, 1, 8, 3, Sailcloth); }
+                for (int y = 1; y <= 8; y++) { p.Dot(8, y, Cloth, 1); p.Dot(15, y, Cloth, 1); } // a band of the nation's colour
+                for (int x = 3; x <= 19; x += 3) p.Dot(x, 11, Cloth, 0); // shields along the rail
+                p.Flag(15, 0, 1, 3);
+                break;
+            case ("human", _):
+                Hull(p, 1, 22, 10, 4, Iron);
+                p.Box(6, 6, 9, 4, Plaster, 1);
+                p.Window(8, 7, 1, 1); p.Window(11, 7, 1, 1);
+                p.Box(16, 2, 3, 8, Dark, 1);
+                for (int x = 16; x <= 18; x++) p.Dot(x, 4, Cloth, 1);
+                p.Blob(18, 0, 2, 1, Smoke, int.MaxValue, false);
+                break;
 
-        bool steam = tier == 2 && race is "human" or "stonekin";
-        if (tier == 0)
-        {
-            for (int k = 0; k < 3; k++) p.Line(5 + k * 5, 12, 3 + k * 5, 15, Timber, 2); // oars
-            p.Line(12, 2, 12, 10, Timber, 1);
-            for (int y = 3; y < 8; y++) for (int x = 9; x <= 15; x++) p.Dot(x, y, Cloth, x == 9 ? 0 : x == 15 ? 2 : 1);
-        }
-        else if (!steam)
-        {
-            var sail = race == "sylvan" && tier == 2 ? MagicLeaves : Cloth;
-            foreach (int mast in tier == 1 ? new[] { 8, 15 } : new[] { 11 })
-            {
-                p.Line(mast, 0, mast, 10, Timber, 1);
-                int half = tier == 1 ? 3 : 5;
-                for (int y = 1; y < 9; y++)
-                    for (int x = mast - half; x <= mast + half; x++) p.Dot(x, y, sail, x == mast - half ? 0 : x >= mast + half - 1 ? 2 : 1);
-            }
-            if (race == "sylvan" && tier == 2) for (int k = 0; k < 4; k++) p.Dot(8 + k * 2, 2 + k % 2 * 3, Glow, 0);
-            if (race == "tusk" && tier == 2) for (int x = 4; x <= 19; x += 3) p.Dot(x, 11, Granite, 0); // iron bands
-            p.Flag(tier == 1 ? 15 : 11, 0, 2, 3);
-        }
-        else
-        {
-            // Steamer: a cabin, a funnel and its smoke.
-            p.Box(6, 6, 9, 4, race == "stonekin" ? Granite : Plaster, 1);
-            p.Window(8, 7, 1, 1); p.Window(11, 7, 1, 1);
-            p.Box(16, 2, 3, 8, Dark, 1);
-            for (int x = 16; x <= 18; x++) p.Dot(x, 4, Cloth, 1); // a band in the nation's colour
-            p.Blob(18, 0, 2, 1, Smoke, int.MaxValue, false);
-            if (race == "stonekin") { p.Blob(4, 8, 2, 2, Gold, int.MaxValue, false); p.Dot(4, 8, Dark, 3); }
+            // Sylvans: a leaf canoe, a curved hull under a green leaf sail, a twin-hulled war boat, a glowing leaf ship.
+            case ("sylvan", 0):
+                Hull(p, 3, 20, 11, 3, Bark);
+                p.Dot(2, 10, Leaves, 1); p.Dot(21, 10, Leaves, 1); p.Dot(1, 9, Leaves, 0); p.Dot(22, 9, Leaves, 0);
+                p.Blob(10, 9, 2, 1, Leaves, int.MaxValue, false); // a basket of greens
+                break;
+            case ("sylvan", 1):
+                Hull(p, 2, 21, 10, 4, Bark);
+                p.Dot(1, 9, Leaves, 1); p.Dot(22, 9, Leaves, 1);
+                p.Line(11, 0, 11, 10, Bark, 1);
+                Sail(p, 11, 1, 8, 5, Leaves);
+                for (int y = 2; y <= 7; y++) p.Dot(11 + (y - 4) / 2, y, Leaves, 0); // the leaf's vein
+                p.Flag(11, 0, 1, 3);
+                break;
+            case ("sylvan", 2):
+                Hull(p, 1, 22, 12, 2, Bark);
+                Hull(p, 1, 22, 9, 2, Bark); // twin hulls
+                p.Line(11, 0, 11, 9, Bark, 1);
+                Sail(p, 11, 1, 7, 6, Leaves);
+                for (int y = 1; y <= 7; y++) p.Dot(11, y, Cloth, 1);
+                for (int x = 4; x <= 19; x += 5) p.Line(x, 6, x, 9, Granite, 0); // spears
+                break;
+            case ("sylvan", _):
+                Hull(p, 2, 21, 10, 4, Bark);
+                p.Line(11, 0, 11, 10, Bark, 1);
+                Sail(p, 11, 1, 8, 6, MagicLeaves);
+                for (int k = 0; k < 5; k++) p.Dot(7 + k * 2, 2 + k % 2 * 3, Glow, 0);
+                for (int y = 1; y <= 8; y++) p.Dot(11, y, Cloth, 1);
+                break;
+
+            // Stonekin: a boxy iron-banded boat with a crane, an ore barge, an armoured oared warship, a steam ironclad.
+            case ("stonekin", 0):
+                Hull(p, 4, 19, 10, 4, Planks, banded: true);
+                p.Line(16, 4, 16, 10, Iron, 1); p.Line(16, 4, 12, 6, Iron, 1); p.Dot(12, 7, Bone, 1); // crane and net
+                break;
+            case ("stonekin", 1):
+                Hull(p, 1, 22, 10, 4, Planks, banded: true);
+                for (int x = 4; x <= 16; x += 4) { p.Box(x, 7, 3, 3, Planks, 1); p.Dot(x + 1, 6, Rock, 0); p.Dot(x, 6, Rock, 1); } // ore crates
+                p.Flag(20, 3, 7, 3);
+                break;
+            case ("stonekin", 2):
+                Hull(p, 1, 22, 9, 5, Planks, banded: true);
+                Oars(p, 4, 20, 10);
+                p.Line(10, 0, 10, 9, Iron, 1);
+                Sail(p, 10, 1, 7, 4, Iron);
+                for (int y = 3; y <= 5; y++) p.Dot(10, y, Cloth, 1); // the emblem in the nation's colour
+                p.Box(17, 5, 3, 4, Granite, 1);
+                break;
+            case ("stonekin", _):
+                Hull(p, 1, 22, 9, 5, Iron, banded: true);
+                p.Box(5, 5, 10, 4, Granite, 1);
+                p.Box(16, 1, 3, 8, Dark, 1);
+                for (int x = 16; x <= 18; x++) p.Dot(x, 3, Cloth, 1);
+                p.Blob(18, 0, 2, 1, Smoke, int.MaxValue, false);
+                p.Blob(4, 7, 2, 2, Gold, int.MaxValue, false); p.Dot(4, 7, Dark, 3);
+                break;
+
+            // Tusk: a tusk-prowed boat under a hide awning, a longboat with a hide sail and bales, a red-sailed longship, an iron galley.
+            case ("tusk", 0):
+                Hull(p, 3, 20, 10, 4, Planks);
+                p.Line(20, 10, 22, 6, Bone, 0); p.Line(3, 10, 1, 6, Bone, 1);
+                for (int x = 8; x <= 15; x++) p.Dot(x, 6, Hide, x % 2); // the awning
+                p.Line(8, 6, 8, 10, Timber, 2); p.Line(15, 6, 15, 10, Timber, 2);
+                break;
+            case ("tusk", 1):
+                Hull(p, 2, 21, 10, 4, Planks);
+                p.Line(21, 10, 23, 6, Bone, 0); p.Line(2, 10, 0, 6, Bone, 1);
+                p.Line(11, 0, 11, 10, Timber, 1);
+                Sail(p, 11, 1, 8, 5, Hide);
+                for (int x = 6; x <= 16; x++) p.Dot(x, 5, Cloth, 1); // a zigzag of the nation's colour
+                p.Box(4, 8, 3, 2, Hide, 1); p.Box(16, 8, 3, 2, Hide, 1);
+                break;
+            case ("tusk", 2):
+                Hull(p, 1, 22, 10, 4, Planks);
+                p.Line(22, 10, 23, 5, Bone, 0); p.Line(1, 10, 0, 5, Bone, 1);
+                Oars(p, 4, 19, 10);
+                p.Line(11, 0, 11, 10, Timber, 1);
+                Sail(p, 11, 1, 8, 6, Cloth); // the war sail is all nation colour
+                for (int x = 4; x <= 19; x += 3) p.Dot(x, 11, Bone, 0); // round shields
+                break;
+            default:
+                Hull(p, 1, 22, 10, 4, Planks, banded: true);
+                p.Line(22, 10, 23, 5, Bone, 0); p.Line(1, 10, 0, 5, Bone, 1);
+                Oars(p, 4, 19, 10);
+                p.Line(11, 0, 11, 10, Iron, 1);
+                Sail(p, 11, 1, 8, 6, Cloth);
+                for (int x = 4; x <= 19; x += 3) p.Dot(x, 11, Granite, 0);
+                break;
         }
         return p.Finish();
     }

@@ -12,7 +12,7 @@ namespace ChronicleLands;
 /// </summary>
 public partial class UnitLayer : Node2D
 {
-    enum Kind { Farmer, Trader, Settler, Patrol }
+    enum Kind { Farmer, Trader, Settler, Patrol, Fisher }
     enum Phase { Go, Back, Work, Trade, Rest }
 
     sealed class Unit
@@ -32,7 +32,7 @@ public partial class UnitLayer : Node2D
     }
 
     const int MaxUnits = 1800;
-    static readonly Dictionary<Kind, float> Speed = new() { [Kind.Farmer] = 1.2f, [Kind.Trader] = 1.6f, [Kind.Settler] = 2f, [Kind.Patrol] = 1f };
+    static readonly Dictionary<Kind, float> Speed = new() { [Kind.Farmer] = 1.2f, [Kind.Trader] = 1.6f, [Kind.Settler] = 2f, [Kind.Patrol] = 1f, [Kind.Fisher] = 0.7f };
 
     public Camera2D Cam { get; set; } = null!;
     /// <summary>Cities whose settlers are still on the road; the map draws them as outlines.</summary>
@@ -157,6 +157,7 @@ public partial class UnitLayer : Node2D
         var farmers = new Dictionary<int, int>();
         var traders = new Dictionary<int, int>();
         var patrols = new Dictionary<int, int>();
+        var fishers = new Dictionary<int, int>();
         foreach (var u in units)
         {
             if (u.Dead) continue;
@@ -168,6 +169,12 @@ public partial class UnitLayer : Node2D
             var home = world.CityById(u.Home);
             if (home == null || home.Nation != u.Nation) { u.Dead = true; continue; }
             if (u.Kind == Kind.Farmer) { farmers[home.Id] = farmers.GetValueOrDefault(home.Id) + 1; continue; }
+            if (u.Kind == Kind.Fisher)
+            {
+                if (!home.Has(StructureKind.Port)) { u.Dead = true; continue; }
+                fishers[home.Id] = fishers.GetValueOrDefault(home.Id) + 1;
+                continue;
+            }
             if (u.Kind == Kind.Patrol)
             {
                 if (!u.Joining && Busy(world.Nations[u.Nation])) Join(u);
@@ -200,6 +207,15 @@ public partial class UnitLayer : Node2D
                 int size = Mathf.Clamp((int)Math.Round(Math.Sqrt(world.Strength(n)) / 25) + 1, 2, 4);
                 for (int k = patrols.GetValueOrDefault(c.Id); k < wantPatrols && budget > 0; k++, budget--)
                     units.Add(new Unit { Id = nextId++, Kind = Kind.Patrol, Nation = c.Nation, Home = c.Id, Size = size, Points = [Center(c.X, c.Y)], Pos = Center(c.X, c.Y), Phase = Phase.Rest, Timer = (float)rng.NextDouble() * 3 });
+            }
+
+            // A port keeps a boat or two fishing the waters around it.
+            if (c.Structures.FirstOrDefault(st => st.Kind == StructureKind.Port) is { } port)
+            {
+                int wantBoats = c.Pop >= 200 ? 2 : 1;
+                var dock = Center(port.X, port.Y);
+                for (int k = fishers.GetValueOrDefault(c.Id); k < wantBoats && budget > 0; k++, budget--)
+                    units.Add(new Unit { Id = nextId++, Kind = Kind.Fisher, Nation = c.Nation, Home = c.Id, Points = [dock], Pos = dock, Phase = Phase.Rest, Timer = (float)rng.NextDouble() * 3 });
             }
 
             int wantTraders = c.Pop >= 300 ? 2 : c.Pop >= 90 ? 1 : 0;
@@ -242,6 +258,26 @@ public partial class UnitLayer : Node2D
             for (int k = 0; k < Math.Min(count, GuardPosts.Length); k++)
                 guards.Add((n.Id, (Center(c.X, c.Y) + GuardPosts[k]) * MapView.TS, (float)(c.Id * 1.7 + k)));
         }
+    }
+
+    /// <summary>Open water within four tiles of a port, reachable in a straight line over water.</summary>
+    Vector2? PickFishingSpot(int px, int py)
+    {
+        for (int k = 0; k < 16; k++)
+        {
+            int x = px + rng.Next(-4, 5), y = py + rng.Next(-4, 5);
+            if (!World.InBounds(x, y) || world.Terr[World.Idx(x, y)] > (int)Terrain.Shallow) continue;
+            var to = Center(x, y);
+            var from = Center(px, py);
+            bool clear = true;
+            for (float t = 0.35f; t < 1 && clear; t += 0.15f)
+            {
+                var q = from.Lerp(to, t);
+                if (world.Terr[World.Idx((int)q.X, (int)q.Y)] > (int)Terrain.Shallow) clear = false;
+            }
+            if (clear) return to + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 0.6f;
+        }
+        return null;
     }
 
     /// <summary>A nation whose soldiers are away with its field armies: mobilizing or at war.</summary>
@@ -336,6 +372,20 @@ public partial class UnitLayer : Node2D
                         u.Phase = Phase.Go;
                     }
                 }
+                else if (u.Kind == Kind.Fisher)
+                {
+                    if (u.Phase == Phase.Work) { u.Points.Reverse(); u.Index = 0; u.Phase = Phase.Back; }
+                    else
+                    {
+                        var home = world.CityById(u.Home);
+                        var port = home?.Structures.FirstOrDefault(st => st.Kind == StructureKind.Port);
+                        var spot = port == null ? null : PickFishingSpot(port.X, port.Y);
+                        if (spot == null) { u.Timer = 3; continue; }
+                        u.Points = [Center(port!.X, port.Y), spot.Value];
+                        u.Index = 0;
+                        u.Phase = Phase.Go;
+                    }
+                }
                 else if (u.Kind == Kind.Patrol)
                 {
                     if (u.Phase == Phase.Work) { u.Points.Reverse(); u.Index = 0; u.Phase = Phase.Back; }
@@ -373,6 +423,10 @@ public partial class UnitLayer : Node2D
                 case Kind.Settler:
                     Settling.Remove(u.City);
                     u.Dead = true;
+                    break;
+                case Kind.Fisher:
+                    if (u.Phase == Phase.Go) { u.Phase = Phase.Work; u.Timer = 3f + (float)rng.NextDouble() * 4; } // nets out
+                    else { u.Phase = Phase.Rest; u.Timer = 2f + (float)rng.NextDouble() * 3; }
                     break;
                 case Kind.Patrol:
                     if (u.Joining) u.Dead = true;
@@ -450,7 +504,7 @@ public partial class UnitLayer : Node2D
             if (world.Terr[World.Idx(Math.Clamp((int)u.Pos.X, 0, World.W - 1), Math.Clamp((int)u.Pos.Y, 0, World.H - 1))] <= (int)Terrain.Shallow)
             {
                 // Traders and colonists cross the water by ship.
-                var ship = Sprites.Ship(world.Nations[u.Nation].Race, world.Nations[u.Nation].Era);
+                var ship = Sprites.Ship(world.Nations[u.Nation].Race, u.Kind == Kind.Fisher ? Sprites.ShipRole.Fishing : Sprites.ShipRole.Trade);
                 bool shipLeft = u.Index < u.Points.Count - 1 && u.Points[u.Index + 1].X < u.Pos.X - 0.01f;
                 float wave = Mathf.Sin((float)(animTime * 2.5 + u.Id)) * MapView.TS * 0.04f;
                 Sprites.Draw(this, ship, p + new Vector2(0, wave), MapView.BuildingPixel(zoom) * 0.75f, col, 1, shipLeft);
