@@ -148,7 +148,7 @@ public sealed class TuskRules : IRaceRules
                 foreach (int m in n.Neighbors)
                 {
                     var M = w.Nations[m];
-                    if (!M.Alive || w.InTruce(n.Id, m)) continue;
+                    if (!M.Alive || w.InTruce(n.Id, m) || w.Allied(n.Id, m)) continue;
                     double s = w.Strength(M);
                     if (s < weakest) { weakest = s; target = M; }
                 }

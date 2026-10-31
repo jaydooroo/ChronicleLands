@@ -41,6 +41,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         data = GameData.LoadDefault();
+        Sprites.Init();
         cam = new Camera2D();
         AddChild(cam);
         units = new UnitLayer { Cam = cam };
@@ -285,11 +286,20 @@ public partial class Main : Node
         return World.InBounds(x, y) ? new Vector2I(x, y) : null;
     }
 
+    Vector2I? pendingFirst;
+
+    /// <summary>Forgets a half-finished two-nation pick (war, truce, alliance).</summary>
+    public void CancelPending()
+    {
+        pendingFirst = null;
+        map.Selected = Selected;
+    }
+
     void Click(int x, int y)
     {
+        int owner = World.Owner[World.Idx(x, y)];
         if (Tool == Tool.Inspect)
         {
-            int owner = World.Owner[World.Idx(x, y)];
             Select(owner);
             return;
         }
@@ -301,9 +311,32 @@ public partial class Main : Node
             Tool.Inspire => GodPower.Inspire,
             Tool.Discord => GodPower.Discord,
             Tool.Peace => GodPower.Peace,
+            Tool.War => GodPower.War,
+            Tool.Truce => GodPower.Truce,
+            Tool.Ally => GodPower.Ally,
+            Tool.BreakAlliance => GodPower.BreakAlliance,
             _ => GodPower.NewTribe,
         };
-        var result = World.Apply(power, x, y, PlaceRace);
+
+        GodResult result;
+        Vector2I? first = null;
+        if (World.NeedsTwoNations(power))
+        {
+            if (owner < 0) { hud.Flash("국가의 영토를 클릭하세요."); return; }
+            if (pendingFirst == null)
+            {
+                pendingFirst = new Vector2I(x, y);
+                map.Selected = owner;
+                string name = World.NameOf(World.Nations[owner]);
+                hud.Flash($"{name}{Chronicle.Sim.Chronicle.EventText.Josa(name, "을", "를")} 골랐습니다. 이제 상대 국가를 클릭하세요.");
+                return;
+            }
+            first = pendingFirst;
+            CancelPending();
+            result = World.Apply(power, first.Value.X, first.Value.Y, 0, x, y);
+        }
+        else result = World.Apply(power, x, y, PlaceRace);
+
         if (!result.Ok) { hud.Flash(result.Message); return; }
         var (radius, color) = power switch
         {
@@ -311,11 +344,13 @@ public partial class Main : Node
             GodPower.Famine => (7f, new Color("c99a3a")),
             GodPower.Plague => (14f, new Color("9b6fc0")),
             GodPower.Inspire => (5f, new Color("7fc4e8")),
-            GodPower.Discord => (6f, new Color("e0603f")),
-            GodPower.Peace => (6f, Palette.Fg),
+            GodPower.Discord or GodPower.War or GodPower.BreakAlliance => (6f, new Color("e0603f")),
+            GodPower.Peace or GodPower.Truce => (6f, Palette.Fg),
+            GodPower.Ally => (6f, Palette.Accent),
             _ => (4f, Palette.Accent),
         };
         map.AddRing(x, y, radius, color);
+        if (first is { } f) map.AddRing(f.X, f.Y, radius, color);
         AfterTicks();
         if (power == GodPower.NewTribe) Select(World.Nations[^1].Id);
         hud.Refresh();

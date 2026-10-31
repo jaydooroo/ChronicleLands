@@ -4,28 +4,41 @@ using Chronicle.Sim.Entities;
 
 namespace Chronicle.Sim;
 
-public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe }
+public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe, War, Truce, Ally, BreakAlliance }
 
-/// <summary>A player intervention, stamped with the tick it happened after. A seed plus these replays a world exactly.</summary>
-public sealed record GodCommand(int Tick, GodPower Power, int X, int Y, int Race = 0);
+/// <summary>
+/// A player intervention, stamped with the tick it happened after. A seed plus these replays a world exactly.
+/// Two-nation powers (war, truce, alliance) use (X, Y) for the first nation and (X2, Y2) for the second.
+/// </summary>
+public sealed record GodCommand(int Tick, GodPower Power, int X, int Y, int Race = 0, int X2 = -1, int Y2 = -1);
 
 public readonly record struct GodResult(bool Ok, string Message);
 
 public sealed partial class World
 {
     /// <summary>Applies a god power between ticks and records it for replay. Failed attempts change nothing and are not recorded.</summary>
-    public GodResult Apply(GodPower power, int x, int y, int race = 0)
+    public GodResult Apply(GodPower power, int x, int y, int race = 0, int x2 = -1, int y2 = -1)
     {
         if (!InBounds(x, y)) return new(false, "지도 밖입니다.");
-        var result = Execute(power, x, y, race);
-        if (result.Ok) CommandLog.Add(new GodCommand(Tick, power, x, y, race));
+        var result = Execute(power, x, y, race, x2, y2);
+        if (result.Ok) CommandLog.Add(new GodCommand(Tick, power, x, y, race, x2, y2));
         return result;
     }
 
-    internal GodResult Execute(GodPower power, int x, int y, int race)
+    /// <summary>True for powers that need a second nation picked.</summary>
+    public static bool NeedsTwoNations(GodPower p) => p is GodPower.War or GodPower.Truce or GodPower.Ally;
+
+    internal GodResult Execute(GodPower power, int x, int y, int race, int x2, int y2)
     {
         int i = Idx(x, y);
         var owner = Owner[i] >= 0 ? Nations[Owner[i]] : null;
+        Nation? second = InBounds(x2, y2) && Owner[Idx(x2, y2)] >= 0 ? Nations[Owner[Idx(x2, y2)]] : null;
+
+        if (NeedsTwoNations(power))
+        {
+            if (owner == null || second == null) return new(false, "두 국가의 영토를 차례로 클릭하세요.");
+            if (owner == second) return new(false, "서로 다른 두 국가를 고르세요.");
+        }
         List<City> Within(int cx, int cy, int r) => Cities.Where(c => (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy) <= r * r).ToList();
 
         switch (power)
@@ -100,6 +113,48 @@ public sealed partial class World
                 Emit(EventType.GodNewTribe, 1, n, text: Data.Terrain[Terr[i]].Name, text2: Data.Races[race].Name);
                 return new(true, "");
             }
+            case GodPower.War:
+            {
+                var (a, b) = (owner!, second!);
+                if (AtWar(a.Id, b.Id)) return new(false, "두 나라는 이미 전쟁 중입니다.");
+                if (Allied(a.Id, b.Id)) LeaveAlliance(a, "신의 뜻");
+                truceUntil.Remove(Key(a.Id, b.Id));
+                SetRelation(a, b, Math.Min(GetRelation(a, b), -60));
+                DeclareWar(a, b, WarKind.Divine);
+                return new(true, "");
+            }
+            case GodPower.Truce:
+            {
+                var (a, b) = (owner!, second!);
+                var w = WarBetween(a.Id, b.Id);
+                if (w == null) return new(false, "두 나라는 전쟁 중이 아닙니다.");
+                // Stopping an ally's side war stops only that front; stopping the main war stops everyone who joined it.
+                MakePeace(a, b, true);
+                return new(true, "");
+            }
+            case GodPower.Ally:
+            {
+                var (a, b) = (owner!, second!);
+                if (Allied(a.Id, b.Id)) return new(false, "이미 같은 동맹입니다.");
+                if (AtWar(a.Id, b.Id)) return new(false, "전쟁 중인 나라끼리는 먼저 휴전시키세요.");
+                var target = AllianceOf(b) ?? AllianceOf(a);
+                var joiner = target == null ? null : target == AllianceOf(b) ? a : b;
+                if (target != null && !CanJoin(joiner!, target)) return new(false, "그 동맹에 전쟁 중인 상대가 있습니다.");
+                SetRelation(a, b, Math.Max(GetRelation(a, b), 0) + 30);
+                if (target == null) FoundAlliance(a, b, true);
+                else if (target == AllianceOf(b)) JoinAlliance(a, target, true);
+                else JoinAlliance(b, target, true);
+                return new(true, "");
+            }
+            case GodPower.BreakAlliance:
+            {
+                if (owner == null) return new(false, "국가의 영토를 클릭하세요.");
+                var al = AllianceOf(owner);
+                if (al == null) return new(false, "동맹에 속하지 않은 나라입니다.");
+                foreach (var ally in AlliesOf(owner).ToList()) SetRelation(owner, ally, GetRelation(owner, ally) - 30);
+                LeaveAlliance(owner, "신의 뜻");
+                return new(true, "");
+            }
         }
         return new(false, "알 수 없는 능력입니다.");
     }
@@ -114,7 +169,7 @@ public sealed partial class World
             while (next < commands.Count && commands[next].Tick == w.Tick)
             {
                 var c = commands[next++];
-                w.Apply(c.Power, c.X, c.Y, c.Race);
+                w.Apply(c.Power, c.X, c.Y, c.Race, c.X2, c.Y2);
             }
             if (w.Tick >= untilTick) break;
             w.Step();

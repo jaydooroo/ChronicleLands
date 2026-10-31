@@ -7,6 +7,7 @@ public enum EventType
     LeaderCrowned, Collapse, GovChanged, Revolution, TechAbsorbed, Industrialized, VeinExhausted,
     KhanRises, ClanJoined, ClansScatter, GeneralFamous, GeneralFell,
     GodBless, GodFamine, GodPlague, GodSage, GodDiscord, GodPeace, GodNewTribe,
+    AllianceFormed, AllianceJoined, AllianceLeft, AllianceDissolved, CallToArms,
 }
 
 /// <summary>

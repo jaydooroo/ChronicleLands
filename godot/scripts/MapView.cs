@@ -134,6 +134,45 @@ public partial class MapView : Node2D
 
     static Vector2 TileCenter(float x, float y) => new((x + 0.5f) * TS, (y + 0.5f) * TS);
 
+    /// <summary>World units per building sprite pixel: grows with zoom but stays readable when zoomed out.</summary>
+    public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.16f, 1.1f, 5f) / zoom;
+
+    /// <summary>World units per person sprite pixel.</summary>
+    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.075f, 0.8f, 3f) / zoom;
+
+    SpritePair Building(Chronicle.Sim.Entities.City c)
+    {
+        var n = world.Nations[c.Nation];
+        int tier = n.Capital == c.Id ? 3 : c.Pop < 90 ? 0 : c.Pop < 260 ? 1 : 2;
+        return Sprites.Building(n.Race, tier);
+    }
+
+    /// <summary>Where a city's building sprite sits, standing on its tile.</summary>
+    public Rect2 CityRect(Chronicle.Sim.Entities.City c, float zoom)
+    {
+        var sprite = Building(c);
+        float q = BuildingPixel(zoom);
+        var size = new Vector2(sprite.Width * q, sprite.Height * q);
+        var foot = TileCenter(c.X, c.Y) + new Vector2(0, size.Y * 0.4f);
+        return new Rect2(foot - new Vector2(size.X / 2, size.Y), size);
+    }
+
+    /// <summary>Dashed lines joining the capitals of each alliance, in the alliance's colour.</summary>
+    void DrawAlliances(float px)
+    {
+        foreach (var al in world.Alliances)
+        {
+            if (!al.Active) continue;
+            var capitals = al.Members.Select(m => world.CityById(world.Nations[m].Capital)).Where(c => c != null).ToList();
+            if (capitals.Count < 2) continue;
+            var color = Palette.Hsl(al.Hue / 360, 0.65, 0.72) with { A = 0.7f };
+            var hub = TileCenter(capitals[0]!.X, capitals[0]!.Y);
+            for (int i = 1; i < capitals.Count; i++)
+                DrawDashedLine(hub, TileCenter(capitals[i]!.X, capitals[i]!.Y), color, 1.5f * px, 6 * px);
+            foreach (var c in capitals) DrawArc(TileCenter(c!.X, c.Y), 5 * px + TS * 0.6f, 0, Mathf.Tau, 24, color, 1.5f * px);
+        }
+    }
+
     public override void _Draw()
     {
         if (world == null) return;
@@ -155,28 +194,24 @@ public partial class MapView : Node2D
         }
 
         float scale = Mathf.Sqrt(s / 5f) / zoom * CitySize;
+        DrawAlliances(px);
+
         foreach (var c in world.Cities)
         {
             var n = world.Nations[c.Nation];
-            var p = TileCenter(c.X, c.Y);
-            float z = Mathf.Clamp(1.6f + Mathf.Sqrt((float)c.Pop) / 5f, 2f, 7f) * scale;
-            if (Units.Settling.Contains(c.Id))
-            {
-                DrawRect(new Rect2(p - new Vector2(z, z), new Vector2(2 * z, 2 * z)), Palette.Of(n), false, 1.25f * px);
-                continue;
-            }
-            DrawRect(new Rect2(p - new Vector2(z + px, z + px), new Vector2(2 * z + 2 * px, 2 * z + 2 * px)), Palette.Ink);
-            DrawRect(new Rect2(p - new Vector2(z, z), new Vector2(2 * z, 2 * z)), Palette.Of(n));
-            bool capital = n.Capital == c.Id;
-            if (capital)
-                DrawRect(new Rect2(p - new Vector2(z + 3 * px, z + 3 * px), new Vector2(2 * z + 6 * px, 2 * z + 6 * px)), new Color("f3e6b8"), false, 1.5f * px);
+            var rect = CityRect(c, zoom);
+            bool settling = Units.Settling.Contains(c.Id);
+            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n), settling ? 0.45f : 1f, outline: true);
             if (siegeAt.TryGetValue(c.Id, out double st) && now - st < 1.5)
+            {
+                float z = rect.Size.X / 2;
                 for (int k = 0; k < 4; k++)
                 {
                     float fl = Mathf.Sin((float)(now * 14 + k * 2)) * 0.5f + 0.5f;
-                    DrawRect(new Rect2(p + new Vector2(-z + k * 0.5f * z, -z - fl * z * 0.9f), new Vector2(Math.Max(1.5f * px, z * 0.45f), Math.Max(1.5f * px, z * 0.6f + fl * z * 0.5f))),
+                    DrawRect(new Rect2(rect.Position + new Vector2(k * 0.5f * z, -fl * z * 0.6f), new Vector2(Math.Max(1.5f * px, z * 0.35f), Math.Max(1.5f * px, z * 0.5f + fl * z * 0.4f))),
                         k % 2 == 1 ? new Color("f08a4b") : new Color("ffd36b"));
                 }
+            }
         }
 
         DrawArmies(now, s, px);
@@ -230,16 +265,22 @@ public partial class MapView : Node2D
             }
 
             int soldiers = Mathf.Clamp((int)Math.Round(Math.Sqrt(a.Str) / 2), 3, 16);
+            var person = Sprites.Villager(n.Race);
+            float q = PersonPixel(1f / px);
+            float gap = Math.Max(0.3f * TS, person.Width * q * 1.05f) / TS;
+            bool guns = n.Era >= 4 && world.RaceOf(n).Key == "human";
             for (int k = soldiers - 1; k >= 0; k--)
             {
                 int row = k / 4;
                 float colOff = k % 4 - 1.5f;
-                var sp = (pos - dir * (row * 0.38f + 0.35f) + perp * colOff * 0.3f) * TS;
-                float bob = Math.Abs(Mathf.Sin((float)(now * 11 + k + a.Id))) * uz * 0.4f;
-                DrawRect(new Rect2(sp.X - uz / 2 - 0.6f * px, sp.Y - uz * 1.3f - bob - 0.6f * px, uz + 1.2f * px, uz * 1.4f + 1.2f * px), Palette.Ink);
-                DrawRect(new Rect2(sp.X - uz / 2, sp.Y - uz * 1.3f - bob, uz, uz * 1.4f), col);
-                if (uz >= 2 * px)
-                    DrawLine(new Vector2(sp.X + uz * 0.8f, sp.Y - uz * 2.2f - bob), new Vector2(sp.X + uz * 0.8f, sp.Y + uz * 0.1f - bob), new Color("d9d3c1"), px);
+                var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
+                float bob = Math.Abs(Mathf.Sin((float)(now * 11 + k + a.Id))) * q * 1.2f;
+                var foot = sp - new Vector2(0, bob);
+                Sprites.Draw(this, person, foot, q, col);
+                float top = foot.Y - person.Height * q;
+                var weapon = new Color("d9d3c1");
+                if (guns) DrawLine(new Vector2(foot.X + q * 1.5f, top + q * 3.5f), new Vector2(foot.X + q * 5f, top + q * 2.5f), new Color("3a3a3a"), Math.Max(px, q));
+                else DrawLine(new Vector2(foot.X + q * 3f, top - q * 2f), new Vector2(foot.X + q * 3f, foot.Y - q), weapon, Math.Max(px, q * 0.6f));
             }
 
             float pole = uz * 4.5f;

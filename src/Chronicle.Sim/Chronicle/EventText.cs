@@ -65,6 +65,11 @@ public static class EventText
             EventType.GodSage => $"{A}에 위대한 현자 {J(e.Person, "이", "가")} 태어났다. 학문이 꽃피기 시작한다.",
             EventType.GodDiscord => $"불화의 신탁이 {A}{Josa(e.AName, "을", "를")} 뒤흔들었다. 이웃들이 의심의 눈초리를 보낸다.",
             EventType.GodPeace => $"신의 뜻으로 {A}에 평화가 찾아왔다.{(e.Count > 0 ? $" 전쟁 {e.Count}건이 끝났다." : "")}",
+            EventType.AllianceFormed => $"{(e.Flag ? "신의 뜻으로 " : "")}{Aj("과", "와")} {B}{Josa(e.BName, "이", "가")} 손을 잡고 {J(e.Text, "을", "를")} 맺었다.",
+            EventType.AllianceJoined => $"{(e.Flag ? "신의 뜻으로 " : "")}{Aj("이", "가")} {e.Text}에 합류했다.",
+            EventType.AllianceLeft => $"{Aj("이", "가")} {e.Text}에서 탈퇴했다({e.Text2}).",
+            EventType.AllianceDissolved => $"{J(e.Text, "이", "가")} {e.Num:0}년 만에 해체되었다.",
+            EventType.CallToArms => $"{Aj("이", "가")} 동맹국 {e.Text}의 부름에 응해 {B}에 맞서 {e.War}에 참전했다.",
             _ => e.Type.ToString(),
         };
     }
@@ -78,6 +83,7 @@ public static class EventText
         "Conquest" => "약해진 이웃을 노린 정복 전쟁이다.",
         "Mine" => $"{e.Text2} 광맥을 노린 광산 전쟁이다.",
         "Horde" => "인구가 넘친 씨족 전체가 대이동을 시작했다.",
+        "Divine" => "신의 뜻이 두 나라를 전쟁으로 몰아넣었다.",
         _ => "",
     };
 }

@@ -103,8 +103,8 @@ public class InvariantTests
             }
             foreach (var a in w.Armies.Where(a => !a.Dead))
             {
-                Assert.True(w.Nations[a.Nation].Alive);
-                Assert.True(w.AtWar(a.Nation, a.Enemy));
+                Assert.True(w.Nations[a.Nation].Alive, $"Army {a.Id} belongs to a fallen nation");
+                Assert.True(w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} marches in a war that has ended");
             }
             for (int i = 0; i < World.N; i++)
             {
@@ -126,6 +126,98 @@ public class InvariantTests
         Assert.NotEmpty(w.Chapters());
         Assert.Contains(w.History, e => e.Type == EventType.EraFirst);
         foreach (var e in w.History) Assert.False(string.IsNullOrWhiteSpace(EventText.Format(e)));
+    }
+}
+
+public class AllianceTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    static void AssertAlliancesConsistent(World w)
+    {
+        foreach (var al in w.Alliances.Where(a => a.Active))
+        {
+            Assert.True(al.Members.Count >= 2, $"{al.Name} is active with {al.Members.Count} member(s)");
+            foreach (int m in al.Members)
+            {
+                Assert.True(w.Nations[m].Alive, $"{al.Name} keeps a fallen member");
+                Assert.Equal(al.Id, w.Nations[m].AllianceId);
+            }
+        }
+        foreach (var n in w.Nations.Where(n => n.AllianceId >= 0))
+            Assert.Contains(n.Id, w.Alliances[n.AllianceId].Members);
+        foreach (var war in w.Wars)
+            Assert.False(w.Allied(war.A, war.B), $"{war.Name} is fought between allies");
+    }
+
+    [Theory]
+    [InlineData(2024UL)]
+    [InlineData(7UL)]
+    public void AlliancesStayConsistentAndNeverFightEachOther(ulong seed)
+    {
+        var w = new World(Data, seed);
+        for (int i = 0; i < 5; i++)
+        {
+            w.AdvanceYears(100);
+            AssertAlliancesConsistent(w);
+        }
+    }
+
+    [Fact]
+    public void AlliancesFormOnTheirOwn()
+    {
+        int formed = 0;
+        foreach (ulong seed in new ulong[] { 1, 2, 3 })
+        {
+            var w = new World(Data, seed);
+            w.AdvanceYears(400);
+            formed += w.Alliances.Count;
+        }
+        Assert.True(formed > 0, "No alliance formed in three 400-year worlds");
+    }
+
+    [Fact]
+    public void GodCanStartAndStopWarsAndMakeAndBreakAlliances()
+    {
+        var w = new World(Data, 31);
+        w.AdvanceYears(150);
+        var a = w.Nations.First(n => n.Alive && n.Cities.Count > 0);
+        var b = w.Nations.First(n => n.Alive && n.Id != a.Id && n.Cities.Count > 0 && !w.Allied(a.Id, n.Id));
+        if (w.AtWar(a.Id, b.Id)) Assert.True(w.Apply(GodPower.Truce, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+
+        Assert.True(w.Apply(GodPower.War, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+        Assert.True(w.AtWar(a.Id, b.Id));
+        Assert.False(w.Apply(GodPower.Ally, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+        w.AdvanceYears(3);
+        if (w.AtWar(a.Id, b.Id)) Assert.True(w.Apply(GodPower.Truce, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+        Assert.False(w.AtWar(a.Id, b.Id));
+
+        if (a.Alive && b.Alive && a.Cities.Count > 0 && b.Cities.Count > 0)
+        {
+            var ally = w.Apply(GodPower.Ally, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y);
+            if (ally.Ok)
+            {
+                Assert.True(w.Allied(a.Id, b.Id));
+                Assert.True(w.Apply(GodPower.BreakAlliance, a.Cities[0].X, a.Cities[0].Y).Ok);
+                Assert.False(w.Allied(a.Id, b.Id));
+            }
+        }
+        AssertAlliancesConsistent(w);
+        w.AdvanceYears(50);
+        AssertAlliancesConsistent(w);
+
+        var replayed = World.Replay(Data, 31, w.CommandLog, w.Tick);
+        Assert.Equal(w.StateHash(), replayed.StateHash());
+    }
+
+    [Fact]
+    public void TwoNationPowersNeedTwoDifferentNations()
+    {
+        var w = new World(Data, 3);
+        var c = w.Cities[0];
+        Assert.False(w.Apply(GodPower.War, c.X, c.Y, 0, c.X, c.Y).Ok);
+        Assert.False(w.Apply(GodPower.War, c.X, c.Y).Ok);
+        Assert.Empty(w.CommandLog);
     }
 }
 

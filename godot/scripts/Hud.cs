@@ -6,7 +6,7 @@ using Godot;
 
 namespace ChronicleLands;
 
-public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe }
+public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, War, Truce, Ally, BreakAlliance, NewTribe }
 
 /// <summary>Top bar, nation panel, chronicle, god-power toolbar and the "history so far" window, all built in code.</summary>
 public partial class Hud : Control
@@ -20,6 +20,10 @@ public partial class Hud : Control
         (Tool.Inspire, "영감", "7fc4e8", "클릭한 국가에 현자가 태어나 연구가 크게 앞당겨집니다."),
         (Tool.Discord, "불화", "e0603f", "클릭한 국가와 이웃들의 관계가 크게 악화됩니다."),
         (Tool.Peace, "평화", "e8e2d2", "클릭한 국가의 모든 전쟁을 끝내고 이웃과의 관계를 개선합니다."),
+        (Tool.War, "전쟁", "e0603f", "공격할 국가를 클릭한 뒤 상대 국가를 클릭하면 전쟁이 시작됩니다. 동맹국이 참전할 수 있습니다."),
+        (Tool.Truce, "휴전", "e8e2d2", "전쟁 중인 두 국가를 차례로 클릭하면 그 전쟁과 동맹 참전이 함께 끝납니다."),
+        (Tool.Ally, "동맹", "d4a84a", "두 국가를 차례로 클릭하면 동맹을 맺거나 한쪽 동맹에 합류시킵니다."),
+        (Tool.BreakAlliance, "동맹 파기", "e0603f", "클릭한 국가가 동맹에서 탈퇴합니다. 옛 동맹국과의 관계가 나빠집니다."),
         (Tool.NewTribe, "부족 창조", "d4a84a", "종족을 고른 뒤 비어 있는 땅을 클릭하면 새 부족이 나타납니다."),
     ];
 
@@ -187,7 +191,8 @@ public partial class Hud : Control
         col.AddChild(row);
         foreach (var (tool, label, color, _) in Tools)
         {
-            var b = new Button { Text = label, ToggleMode = true, ButtonPressed = tool == Tool.Inspect, FocusMode = FocusModeEnum.None };
+            var b = new Button { Text = label, ToggleMode = true, ButtonPressed = tool == Tool.Inspect, FocusMode = FocusModeEnum.None, Icon = Sprites.Icon(tool) };
+            b.AddThemeConstantOverride("h_separation", 5);
             if (tool != Tool.Inspect) b.AddThemeColorOverride("font_color", new Color(color));
             b.Pressed += () => SelectTool(tool);
             b.SetMeta("tool", (int)tool);
@@ -245,6 +250,7 @@ public partial class Hud : Control
 
     void SelectTool(Tool tool)
     {
+        Main.CancelPending();
         Main.Tool = tool;
         foreach (var b in toolButtons) b.SetPressedNoSignal((int)b.GetMeta("tool") == (int)tool);
         raceSelect.Visible = tool == Tool.NewTribe;
@@ -293,6 +299,11 @@ public partial class Hud : Control
 
     static string Muted(string s) => $"[color=#{Palette.Hex(Palette.Muted)}]{s}[/color]";
 
+    static Color AllianceColor(Alliance al) => Palette.Hsl(al.Hue / 360, 0.65, 0.72);
+
+    string AllianceTag(Nation n) =>
+        world.AllianceOf(n) is { } al ? $" [color=#{Palette.Hex(AllianceColor(al))}]⟨{Escape(al.Name)}⟩[/color]" : "";
+
     public void Refresh()
     {
         if (world == null) return;
@@ -307,7 +318,7 @@ public partial class Hud : Control
         {
             string war = world.WarsOf(n) > 0 ? $" [color=#{Palette.Hex(Palette.War)}]전쟁[/color]" : "";
             string sel = n.Id == Main.Selected ? "▶ " : "";
-            sb.AppendLine($"{sel}{N(n)}{war}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * 50:N0}명")}");
+            sb.AppendLine($"{sel}{N(n)}{war}{AllianceTag(n)}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * 50:N0}명")}");
         }
         if (alive.Count == 0) sb.Append(Muted("살아남은 문명이 없습니다. 부족 창조로 새 역사를 시작하세요."));
         nations.Text = sb.ToString();
@@ -328,7 +339,9 @@ public partial class Hud : Control
         return $"[b]세계 현황[/b]\n" +
                $"{Muted("국가")} {alive.Count}개   {Muted("도시")} {world.Cities.Count}곳   {Muted("전쟁")} {world.Wars.Count}건\n" +
                $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop) * 50:N0}\n" +
-               $"{Muted("지도 위 유닛")} {Main.UnitCount:N0}\n\n" +
+               $"{Muted("동맹")} {world.Alliances.Count(a => a.Active)}개   {Muted("지도 위 유닛")} {Main.UnitCount:N0}\n" +
+               string.Concat(world.Alliances.Where(a => a.Active).Select(a =>
+                   $"[color=#{Palette.Hex(AllianceColor(a))}]⟨{Escape(a.Name)}⟩[/color] {string.Join(", ", a.Members.Select(m => N(world.Nations[m])))}\n")) + "\n" +
                Muted("지도나 목록에서 국가를 클릭하면 지도자, 연구, 자원, 외교 상태와 연표를 볼 수 있습니다.");
     }
 
@@ -356,6 +369,9 @@ public partial class Hud : Control
             n.Res.Contains(r) ? world.Data.Resources[r].Name : n.TradeRes.Contains(r) ? $"{world.Data.Resources[r].Name}(교역)" : Muted(world.Data.Resources[r].Name + " 없음"));
         sb.AppendLine($"{Muted("자원")} {string.Join(", ", res)}");
         sb.AppendLine($"{Muted("고유 특성")} {NationText.Traits(world, n, N)}");
+        if (world.AllianceOf(n) is { } al)
+            sb.AppendLine($"{Muted("동맹")} [color=#{Palette.Hex(AllianceColor(al))}]{Escape(al.Name)}[/color] ({al.Founded}년~) · {string.Join(", ", world.AlliesOf(n).Select(N))}");
+        else sb.AppendLine($"{Muted("동맹")} 없음");
         var rel = n.Neighbors.Select(m => world.Nations[m]).Where(m => m.Alive)
             .Concat(world.Wars.Where(w => w.A == n.Id || w.B == n.Id).Select(w => world.Nations[w.A == n.Id ? w.B : w.A]))
             .Distinct().Take(8);
@@ -434,6 +450,10 @@ public partial class Hud : Control
         Stat("가장 오래 이어진 나라", oldest != null ? $"{N(oldest)} · {Life(oldest)}년" : "아직 없음");
         Stat("가장 참혹한 전쟁", worst.Dead > 0 ? $"[i]{worst.Name}[/i] · 전사 {worst.Dead:N0}명" : "아직 없음");
         Stat("최고의 명장", general is { Deeds: > 0 } ? $"{general.Name} · {N(world.Nations[general.Nation])} · 공적 {general.Deeds}" : "아직 없음");
+        var bigPact = world.Alliances.OrderByDescending(a => a.PeakMembers).ThenByDescending(a => (a.Active ? world.Year : a.Ended) - a.Founded).FirstOrDefault();
+        Stat("가장 큰 동맹", bigPact != null
+            ? $"{Escape(bigPact.Name)} · {bigPact.PeakMembers}개국 · {bigPact.Founded}년~{(bigPact.Active ? "현재" : bigPact.Ended + "년")}"
+            : "아직 없음");
 
         var firsts = world.FirstEra.Select((f, i) => (f, i)).Where(x => x.f != null).ToList();
         if (firsts.Count > 0)

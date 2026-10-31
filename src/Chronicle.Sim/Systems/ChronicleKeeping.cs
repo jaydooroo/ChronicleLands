@@ -63,20 +63,26 @@ public sealed partial class World
 
     // ---------------------------------------------------------------- wars
 
-    War StartWar(Nation x, Nation y, WarKind kind, string extra = "")
+    War StartWar(Nation x, Nation y, WarKind kind, string extra = "", War? parent = null)
     {
-        string name = kind switch
+        string name;
+        if (parent != null) name = parent.Name; // allies fight under the name of the war they joined
+        else
         {
-            WarKind.Mine => $"{x.Base} {extra} 광산 전쟁",
-            WarKind.Horde => $"{x.Base}의 대이동",
-            WarKind.Independence => $"{y.Base} 독립 전쟁",
-            WarKind.Conquest => $"{x.Base}의 {y.Base} 정복전",
-            _ => x.Id < y.Id ? $"{x.Base}-{y.Base} 전쟁" : $"{y.Base}-{x.Base} 전쟁",
-        };
-        int count = warNameCount.GetValueOrDefault(name) + 1;
-        warNameCount[name] = count;
-        if (count > 1) name = $"제{count}차 {name}";
-        var w = new War { Id = nextWarId++, A = x.Id, B = y.Id, Start = Year, Name = name, Kind = kind };
+            name = kind switch
+            {
+                WarKind.Mine => $"{x.Base} {extra} 광산 전쟁",
+                WarKind.Horde => $"{x.Base}의 대이동",
+                WarKind.Independence => $"{y.Base} 독립 전쟁",
+                WarKind.Conquest => $"{x.Base}의 {y.Base} 정복전",
+                WarKind.Divine => $"신이 일으킨 {x.Base}-{y.Base} 전쟁",
+                _ => x.Id < y.Id ? $"{x.Base}-{y.Base} 전쟁" : $"{y.Base}-{x.Base} 전쟁",
+            };
+            int count = warNameCount.GetValueOrDefault(name) + 1;
+            warNameCount[name] = count;
+            if (count > 1) name = $"제{count}차 {name}";
+        }
+        var w = new War { Id = nextWarId++, A = x.Id, B = y.Id, Start = Year, Name = name, Kind = kind, Parent = parent?.Id ?? -1 };
         wars.Add(w);
         warByKey[Key(x.Id, y.Id)] = w;
         return w;
@@ -86,6 +92,9 @@ public sealed partial class World
     {
         if (!wars.Remove(w)) return;
         warByKey.Remove(Key(w.A, w.B));
+        foreach (var army in Armies)
+            if ((army.Nation == w.A && army.Enemy == w.B) || (army.Nation == w.B && army.Enemy == w.A)) army.Dead = true;
+        foreach (var child in wars.Where(x => x.Parent == w.Id).ToList()) EndWar(child, how.Length > 0 ? "본 전쟁 종결" : "");
         var a = Nations[w.A];
         var b = Nations[w.B];
         int ca = w.Captures[0], cb = w.Captures[1];

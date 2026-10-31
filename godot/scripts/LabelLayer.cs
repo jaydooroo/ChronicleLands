@@ -25,15 +25,14 @@ public partial class LabelLayer : Node2D
         if (World == null) return;
         var view = GetViewportRect().Size;
         float zoom = Cam.Zoom.X, s = MapView.TS * zoom;
-        float scale = Mathf.Sqrt(s / 5f) * MapView.CitySize;
 
         foreach (var c in World.Cities)
         {
             if (Units.Settling.Contains(c.Id)) continue;
             bool capital = World.Nations[c.Nation].Capital == c.Id;
             if (!(capital && s >= 3.5f) && s < 10f) continue;
-            float half = Mathf.Clamp(1.6f + Mathf.Sqrt((float)c.Pop) / 5f, 2f, 7f) * scale;
-            var p = ToScreen(new Vector2((c.X + 0.5f) * MapView.TS, (c.Y + 0.5f) * MapView.TS), view) + new Vector2(0, -half - 5);
+            var rect = Map.CityRect(c, zoom);
+            var p = ToScreen(new Vector2(rect.GetCenter().X, rect.Position.Y), view) + new Vector2(0, -3);
             if (p.X < -80 || p.Y < -20 || p.X > view.X + 80 || p.Y > view.Y + 20) continue;
             int size = capital ? 13 : 11;
             DrawStringOutline(Font, p - new Vector2(80, 0), c.Name, HorizontalAlignment.Center, 160, size, 4, Outline);

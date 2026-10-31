@@ -42,6 +42,8 @@ public sealed partial class World
                 var M = Nations[m];
                 if (!AtWar(n.Id, m) && GetRelation(n, M) > 15) n.TradeRes.UnionWith(M.Res);
             }
+            // Allies trade across any distance.
+            foreach (var ally in AlliesOf(n)) n.TradeRes.UnionWith(ally.Res);
         }
 
         void Touch(Nation n, int o, int o2)
@@ -118,7 +120,8 @@ public sealed partial class World
             rp *= 0.06 * Eff(n, Stat.Cur);
             if (race.Metal > 0 && (n.Era + 1 == 1 || n.Era + 1 == 2)) rp *= race.Metal;
             double diff = 0;
-            foreach (int m in n.Neighbors) if (Nations[m].Era > n.Era && !AtWar(n.Id, m)) diff += 0.25;
+            foreach (int m in n.Neighbors) if (Nations[m].Era > n.Era && !AtWar(n.Id, m) && !Allied(n.Id, m)) diff += 0.25;
+            foreach (var ally in AlliesOf(n)) if (ally.Era > n.Era) diff += 0.25;
             rp *= race.Key == "human"
                 ? 1 + Math.Min(diff * 2, 1.5) + 0.12 * n.Learned.Count
                 : 1 + Math.Min(diff, 1);

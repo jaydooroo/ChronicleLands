@@ -30,6 +30,7 @@ for (int run = 0; run < opts.Runs; run++)
     var counts = w.History.GroupBy(e => e.Type).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}");
     Console.WriteLine($"   events  {string.Join(" ", counts)}");
     Console.WriteLine($"   people  {w.People.Count} (famous generals {w.People.Count(p => p.Famous)}), wars ended {w.WarRecords.Count}");
+    Console.WriteLine($"   alliances {w.Alliances.Count} formed, {w.Alliances.Count(a => a.Active)} active, largest {(w.Alliances.Count > 0 ? w.Alliances.Max(a => a.PeakMembers) : 0)} members");
     Console.WriteLine($"   chapters {string.Join(" / ", w.Chapters().Select(c => $"{c.Title} {c.Start}-{c.End}"))}");
     Console.WriteLine($"   hash {w.StateHash():x16}  time {sw.ElapsedMilliseconds} ms");
     if (opts.Story)

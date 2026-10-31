@@ -50,6 +50,7 @@ public sealed class Nation
     public Dictionary<int, double> Grudge { get; } = [];
     public bool Khan { get; set; }
     public bool IndustrialLogged { get; set; }
+    public int AllianceId { get; set; } = -1;
 
     // Chronicle.
     public List<int> Rulers { get; } = [];
@@ -106,7 +107,20 @@ public sealed class Person
     public bool Famous { get; set; }
 }
 
-public enum WarKind { Border, Conquest, Independence, Mine, Horde }
+public enum WarKind { Border, Conquest, Independence, Mine, Horde, Alliance, Divine }
+
+/// <summary>A pact whose members never attack each other, share trade and answer each other's calls to arms.</summary>
+public sealed class Alliance
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = "";
+    public int Founded { get; init; }
+    public List<int> Members { get; } = [];
+    public bool Active { get; set; } = true;
+    public int Ended { get; set; }
+    public int PeakMembers { get; set; }
+    public double Hue { get; init; }
+}
 
 public sealed class War
 {
@@ -120,6 +134,8 @@ public sealed class War
     public int[] Captures { get; } = new int[2];
     public double Dead { get; set; }
     public int HordeOf { get; set; } = -1;
+    /// <summary>For an ally answering a call to arms: the war they joined. It ends when that war ends.</summary>
+    public int Parent { get; init; } = -1;
 }
 
 public sealed record WarRecord(string Name, int A, int B, int Start, int End, int CapturesA, int CapturesB, double Dead, string Result, string How);

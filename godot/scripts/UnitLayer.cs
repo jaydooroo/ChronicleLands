@@ -280,26 +280,29 @@ public partial class UnitLayer : Node2D
                 DrawRect(new Rect2(p.X - z * 0.3f, p.Y - z * 1.7f, z * 0.6f, z * 1.4f), col);
                 continue;
             }
+            float q = MapView.PersonPixel(zoom);
+            var person = Sprites.Villager(world.Nations[u.Nation].Race);
             switch (u.Kind)
             {
                 case Kind.Farmer:
-                    DrawRect(new Rect2(p.X - z / 2 - 0.5f * px, p.Y - z * 1.2f - bob - 0.5f * px, z + px, z * 1.4f + px), Palette.Ink);
-                    DrawRect(new Rect2(p.X - z / 2, p.Y - z * 1.2f - bob, z, z * 1.4f), col);
-                    if (u.Phase == Phase.Work) DrawRect(new Rect2(p.X - z * 0.7f, p.Y - z * 1.55f, z * 1.4f, z * 0.4f), new Color("e9d27a"));
+                    Sprites.Draw(this, person, p - new Vector2(0, bob), q, col);
+                    if (u.Phase == Phase.Work) // straw hat and a hoe while working the field
+                    {
+                        float top = p.Y - person.Height * q;
+                        DrawRect(new Rect2(p.X - q * 3f, top - q * 0.5f, q * 6f, q), new Color("e9d27a"));
+                        DrawLine(new Vector2(p.X + q * 3f, top + q * 2), new Vector2(p.X + q * 4.5f, p.Y), new Color("8a6a40"), Math.Max(px, q * 0.6f));
+                    }
                     break;
                 case Kind.Trader:
-                    DrawRect(new Rect2(p.X - z * 1.3f - 0.5f * px, p.Y - z * 0.8f - bob - 0.5f * px, z * 2.6f + px, z * 1.2f + px), Palette.Ink);
-                    DrawRect(new Rect2(p.X - z * 1.3f, p.Y - z * 0.8f - bob, z * 2.6f, z * 1.2f), new Color("a87a45"));
-                    DrawRect(new Rect2(p.X - z * 0.5f, p.Y - z * 1.6f - bob, z, z * 0.8f), col);
+                    Sprites.Draw(this, Sprites.Cart, p - new Vector2(0, bob * 0.5f), q, col);
                     break;
                 default:
                     for (int k = 0; k < 3; k++)
                     {
-                        float ox = (k - 1) * z * 1.3f, b = Math.Abs(Mathf.Sin((float)(animTime * 9 + k))) * z * 0.5f;
-                        DrawRect(new Rect2(p.X + ox - z / 2 - 0.5f * px, p.Y - z * 1.2f - b - 0.5f * px, z + px, z * 1.4f + px), Palette.Ink);
-                        DrawRect(new Rect2(p.X + ox - z / 2, p.Y - z * 1.2f - b, z, z * 1.4f), col);
+                        float b = Math.Abs(Mathf.Sin((float)(animTime * 9 + k))) * q * 1.2f;
+                        Sprites.Draw(this, person, p + new Vector2((k - 1) * q * 5.5f, -b), q, col);
                     }
-                    DrawRect(new Rect2(p.X - z * 0.9f, p.Y + z * 0.3f, z * 1.8f, z * 0.6f), Palette.Fg);
+                    DrawRect(new Rect2(p.X - q * 4f, p.Y - q * 3f, q * 3f, q * 2.5f), new Color("c9a46a"));
                     break;
             }
         }

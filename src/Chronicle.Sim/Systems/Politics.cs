@@ -113,6 +113,7 @@ public sealed partial class World
         n.FallYear = Year;
         n.FallHow = "멸망";
         EndPerson(n.Leader.PersonId);
+        LeaveAlliance(n, "");
         for (int i = 0; i < N; i++) if (Owner[i] == n.Id) Owner[i] = (short)(by?.Id ?? -1);
         foreach (var w in wars.ToList()) if (w.A == n.Id || w.B == n.Id) EndWar(w, $"{NameOf(n)} 멸망");
         foreach (var a in Armies) if (a.Nation == n.Id || a.Enemy == n.Id) a.Dead = true;
@@ -131,6 +132,7 @@ public sealed partial class World
         clan.FallYear = Year;
         clan.FallHow = "통합";
         EndPerson(clan.Leader.PersonId);
+        LeaveAlliance(clan, "");
         TerritoryDirty = true;
         Emit(EventType.ClanJoined, 2, clan, into, person: into.Leader.Name);
     }
