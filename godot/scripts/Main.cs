@@ -51,6 +51,8 @@ public partial class Main : Node
     string? shotPath;
     int shotFrames = -1, shotAt = 30;
     float focusZoom;
+    /// <summary>For screenshots: "city" opens the focused city's tab, "soldier" the first fighting soldier's.</summary>
+    string? pickAfterStart;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -95,6 +97,7 @@ public partial class Main : Node
                 case "--demo-battle": demoBattle = true; break;
                 case "--war": focusWar = true; break;
                 case "--tab": hud.ShowTab(value); break;
+                case "--pick": pickAfterStart = value; break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }
@@ -114,6 +117,20 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (pickAfterStart == "soldier" && World.Soldiers.FirstOrDefault(s => !s.Dead && s.Army >= 0) is { } first)
+        {
+            SelectedSoldier = first;
+            map.SelectedSoldier = first;
+            hud.ShowTab("unit");
+            Select(first.Nation);
+        }
+        else if (pickAfterStart == "city" && World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).FirstOrDefault() is { } big
+                 && World.CityById(big.Capital) is { } capital)
+        {
+            SelectedCity = capital.Id;
+            hud.ShowTab("city");
+            Select(capital.Nation);
+        }
         hud.SyncSpeed(speed);
     }
 
@@ -134,6 +151,9 @@ public partial class Main : Node
         World.EventRaised += audio.OnEvent;
         lastYear = lastDecorYear = World.Year;
         Selected = -1;
+        SelectedCity = -1;
+        SelectedSoldier = null;
+        map.SelectedSoldier = null;
         pendingFirst = null;
         map.Bind(World);
         units.Bind(World);
@@ -251,6 +271,55 @@ public partial class Main : Node
         Selected = nation;
         map.Selected = nation;
         hud.Refresh();
+    }
+
+    /// <summary>The city whose tab is open, or −1.</summary>
+    public int SelectedCity { get; private set; } = -1;
+    /// <summary>The soldier whose tab is open; it stays readable after it falls.</summary>
+    public Chronicle.Sim.Entities.Soldier? SelectedSoldier { get; private set; }
+
+    /// <summary>The soldier nearest the mouse, if one stands within half a tile and the camera is close enough to see them.</summary>
+    Chronicle.Sim.Entities.Soldier? SoldierUnderMouse()
+    {
+        if (cam.Zoom.X * MapView.TS < 8) return null;
+        var p = map.GetLocalMousePosition() / MapView.TS;
+        Chronicle.Sim.Entities.Soldier? best = null;
+        float bd = 0.45f * 0.45f;
+        foreach (var s in World.Soldiers)
+        {
+            // Figures stand on their feet: aim a little above the foot point.
+            float dx = s.X - p.X, dy = s.Y - 0.25f - p.Y, d = dx * dx + dy * dy;
+            if (!s.Dead && d < bd) { bd = d; best = s; }
+        }
+        return best;
+    }
+
+    /// <summary>Inspect click: a soldier first, then a city (its tile or the tile it is drawn over), then the land's nation.</summary>
+    void Inspect(int x, int y)
+    {
+        if (SoldierUnderMouse() is { } s)
+        {
+            SelectedSoldier = s;
+            SelectedCity = -1;
+            map.SelectedSoldier = s;
+            hud.ShowTab("unit");
+            Select(s.Nation);
+            return;
+        }
+        SelectedSoldier = null;
+        map.SelectedSoldier = null;
+        var city = World.CityAt[World.Idx(x, y)] >= 0 ? World.CityById(World.CityAt[World.Idx(x, y)])
+            : World.InBounds(x, y + 1) && World.CityAt[World.Idx(x, y + 1)] >= 0 ? World.CityById(World.CityAt[World.Idx(x, y + 1)]) : null;
+        if (city != null)
+        {
+            SelectedCity = city.Id;
+            hud.ShowTab("city");
+            Select(city.Nation);
+            return;
+        }
+        SelectedCity = -1;
+        hud.LeaveDetailTabs();
+        Select(World.Owner[World.Idx(x, y)]);
     }
 
     public void CancelPending()
@@ -463,7 +532,7 @@ public partial class Main : Node
         int owner = World.Owner[World.Idx(x, y)];
         if (PowerFor(Tool) is not { } power)
         {
-            Select(owner);
+            Inspect(x, y);
             return;
         }
 

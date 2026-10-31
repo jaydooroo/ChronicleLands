@@ -302,8 +302,17 @@ public partial class MapView : Node2D
             }
     }
 
+    /// <summary>The soldier picked in the inspector, ringed on the ground.</summary>
+    public Soldier? SelectedSoldier { get; set; }
+
     void DrawArmies(double now, float s, float px)
     {
+        if (SelectedSoldier is { Dead: false } picked)
+        {
+            var at = new Vector2(Mathf.Lerp(picked.PrevX, picked.X, Frac), Mathf.Lerp(picked.PrevY, picked.Y, Frac)) * TS;
+            float r = Math.Max(TS * 0.22f, 4 * px);
+            DrawArc(at, r, 0, Mathf.Tau, 24, new Color(1, 0.92f, 0.5f, 0.9f), 1.5f * px);
+        }
         float uz = Mathf.Clamp(s * 0.3f, 1.3f, 4f) * px;
         float q = PersonPixel(1f / px);
         var half = GetViewportRect().Size / 2 * px;

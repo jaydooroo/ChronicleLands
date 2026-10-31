@@ -41,7 +41,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, tabTech = null!, soundButton = null!, slowButton = null!;
+    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, soundButton = null!, slowButton = null!;
     Label slowLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
@@ -92,6 +92,7 @@ public partial class Hud : Control
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
         "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n\n" +
         "[font_size=17][b]조작[/b][/font_size]\n" +
+        "[b]살펴보기[/b]: 확대한 상태에서 병사를 클릭하면 이름·체력·처치 수·소속 군대가, 도시를 클릭하면 인구·수비대·건물·도시의 역사가 오른쪽 창에 나옵니다. 땅을 클릭하면 그 나라를 봅니다.\n" +
         "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 전투 슬로: 확대해서 전투나 공성을 보고 있으면 저절로 아주 느려졌다가 끝나면 원래 속도로 돌아갑니다(위쪽 버튼으로 끄기) · 1/2/3/4: 속도(¼×·1×·3×·10×). ¼×로 두면 전투와 공성을 자세히 볼 수 있습니다 · Home: 전체 지도 · Esc: 선택 취소";
 
     void BuildHelpWindow()
@@ -239,9 +240,15 @@ public partial class Hud : Control
         tabHistory.Pressed += () => { detailTab = "hist"; Refresh(); };
         tabTech = new Button { Text = "기술", ToggleMode = true, FocusMode = FocusModeEnum.None };
         tabTech.Pressed += () => { detailTab = "tech"; Refresh(); };
+        tabCity = new Button { Text = "도시", ToggleMode = true, FocusMode = FocusModeEnum.None, Visible = false };
+        tabCity.Pressed += () => { detailTab = "city"; Refresh(); };
+        tabUnit = new Button { Text = "병사", ToggleMode = true, FocusMode = FocusModeEnum.None, Visible = false };
+        tabUnit.Pressed += () => { detailTab = "unit"; Refresh(); };
         tabs.AddChild(tabNow);
         tabs.AddChild(tabHistory);
         tabs.AddChild(tabTech);
+        tabs.AddChild(tabCity);
+        tabs.AddChild(tabUnit);
         col.AddChild(tabs);
 
         detail = MakeRich(300, false);
@@ -332,7 +339,13 @@ public partial class Hud : Control
         Refresh();
     }
 
-    /// <summary>Opens a tab of the nation panel: now, hist or tech.</summary>
+    /// <summary>Back to the nation's own tabs once nothing on the map is picked.</summary>
+    public void LeaveDetailTabs()
+    {
+        if (detailTab is "city" or "unit") detailTab = "now";
+    }
+
+    /// <summary>Opens a tab of the nation panel: now, hist, tech, city or unit.</summary>
     public void ShowTab(string tab)
     {
         detailTab = tab;
@@ -415,6 +428,11 @@ public partial class Hud : Control
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");
         tabTech.SetPressedNoSignal(detailTab == "tech");
+        tabCity.Visible = Main.SelectedCity >= 0 && world.CityById(Main.SelectedCity) != null;
+        tabUnit.Visible = Main.SelectedSoldier != null;
+        tabCity.SetPressedNoSignal(detailTab == "city");
+        tabUnit.SetPressedNoSignal(detailTab == "unit");
+        if ((detailTab == "city" && !tabCity.Visible) || (detailTab == "unit" && !tabUnit.Visible)) detailTab = "now";
 
         var alive = world.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
         var sb = new StringBuilder();
@@ -432,6 +450,8 @@ public partial class Hud : Control
             {
                 "hist" => NationHistory(world.Nations[Main.Selected]),
                 "tech" => NationTechs(world.Nations[Main.Selected]),
+                "city" => CityView(world.CityById(Main.SelectedCity)!),
+                "unit" => SoldierView(Main.SelectedSoldier!),
                 _ => NationNow(world.Nations[Main.Selected]),
             }
             : WorldSummary(alive);
@@ -564,6 +584,117 @@ public partial class Hud : Control
                 sb.AppendLine($" {mark} {name}{progress}  {Muted(World.TechSummary(t))}");
             }
         }
+        return sb.ToString();
+    }
+
+    /// <summary>One city up close: its people, walls and garrison, buildings, the armies it raised and its own history.</summary>
+    string CityView(City c)
+    {
+        var n = world.Nations[c.Nation];
+        bool capital = n.Capital == c.Id;
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=18][b]{Escape(c.Name)}[/b][/font_size] {Muted(capital ? "수도" : "도시")}");
+        sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {c.Founded}년 세워짐")}");
+        int pct = (int)Math.Clamp(c.Pop / Math.Max(1, c.Cap) * 100, 0, 100);
+        sb.AppendLine($"{Muted("인구")} {c.Pop * 50:N0} / {c.Cap * 50:N0} {Bar(pct, Palette.Peace)}");
+        double cap = world.GarrisonCap(c), g = Math.Max(0, c.Garrison);
+        bool besieged = world.Tick - c.SiegeTick <= 2;
+        sb.AppendLine($"{Muted("수비대")} {LabelLayer.Soldiers(g)} / {LabelLayer.Soldiers(cap)} {Bar((int)Math.Clamp(g / Math.Max(1, cap) * 100, 0, 100), besieged ? Palette.War : Palette.Accent)}");
+        if (besieged) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]포위되어 있습니다. 마지막 수비병이 쓰러지면 함락됩니다.[/color]");
+        if (c.BlessUntil > world.Year) sb.AppendLine(Muted($"신의 축복 ({c.BlessUntil}년까지)"));
+        if (c.FamineUntil > world.Year) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]기근 ({c.FamineUntil}년까지)[/color]");
+
+        sb.AppendLine();
+        sb.AppendLine("[b]건물[/b]");
+        if (c.Structures.Count == 0) sb.AppendLine(Muted("  아직 집과 밭뿐입니다."));
+        foreach (var st in c.Structures)
+        {
+            var (name, effect) = World.StructureInfo(st.Kind);
+            sb.AppendLine($"  {name} {Muted($"{st.Built}년 · {effect}")}");
+        }
+
+        var armies = world.Armies.Where(a => !a.Dead && a.Home == c.Id).ToList();
+        if (armies.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("[b]이 도시의 군대[/b]");
+            foreach (var a in armies)
+            {
+                string general = a.General >= 0 ? $"장군 {world.People[a.General].Name} · " : "";
+                sb.AppendLine($"  {general}{LabelLayer.Soldiers(a.Str)} {Muted($"· 병사 {a.Soldiers.Count}명 · {ArmyDoing(a)}")}");
+            }
+        }
+
+        var events = world.History.Where(e => e.City == c.Name).TakeLast(14).Reverse().ToList();
+        sb.AppendLine();
+        sb.AppendLine("[b]이 도시의 역사[/b]");
+        if (events.Count == 0) sb.AppendLine(Muted("  조용한 도시입니다. 연대기에 남은 일이 없습니다."));
+        foreach (var e in events) sb.AppendLine($"  {Muted($"{e.Year}년")} {EventText.Format(e, N)}");
+        return sb.ToString();
+    }
+
+    static string Bar(int pct, Color color)
+    {
+        int filled = Math.Clamp(pct / 10, 0, 10);
+        return $"[color=#{Palette.Hex(color)}]{new string('█', filled)}[/color]{Muted(new string('░', 10 - filled))}";
+    }
+
+    string ArmyDoing(Army a) => a.State switch
+    {
+        ArmyState.Siege => $"{world.CityById(a.Target)?.Name} 공성 중",
+        ArmyState.Retreat => "퇴각 중",
+        ArmyState.Return => "귀환 중",
+        ArmyState.Muster => "국경에 집결 중",
+        ArmyState.Defend => $"{world.CityById(a.Target)?.Name} 방어 중",
+        _ => $"{world.CityById(a.Target)?.Name}(으)로 행군 중",
+    };
+
+    /// <summary>A soldier's name, made from its race's syllables and its number, so it never changes.</summary>
+    string SoldierName(Soldier s)
+    {
+        var syl = world.RaceOf(world.Nations[s.Nation]).Syllables;
+        uint h = (uint)(s.Id + 1) * 2654435761u, len = (uint)syl.Length;
+        uint a = (h >> 7) % len, b = (a + 1 + (h >> 15) % (len - 1)) % len; // two different syllables
+        string name = syl[a] + syl[b];
+        return (h >> 23) % 3 == 0 ? name + syl[(h >> 25) % len] : name;
+    }
+
+    /// <summary>One soldier up close: who they are, what they carry, how hurt they are, their tally and their army's orders.</summary>
+    string SoldierView(Soldier s)
+    {
+        var n = world.Nations[s.Nation];
+        var army = s.Army >= 0 ? world.Armies.FirstOrDefault(a => a.Id == s.Army && !a.Dead) : null;
+        bool general = army != null && army.General >= 0 && army.Soldiers.Count > 0 && army.Soldiers[0] == s;
+        var person = general ? world.People[army!.General] : null;
+        var sb = new StringBuilder();
+        string title = person != null ? $"장군 {person.Name}" : s.City >= 0 ? $"수비병 {SoldierName(s)}" : $"병사 {SoldierName(s)}";
+        sb.AppendLine($"[font_size=18][b]{Escape(title)}[/b][/font_size]");
+        sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {world.EraName(n)}")}");
+        sb.AppendLine($"{Muted("장비")} {GearName(world.RaceOf(n).Key, n.GearTier)}");
+        sb.AppendLine(Muted($"병사 한 명은 약 50명의 무리를 나타냅니다. {s.Enlisted}년 입대, 복무 {world.Year - s.Enlisted}년."));
+        if (s.Dead)
+        {
+            sb.AppendLine();
+            string fate = s.Fell ? $"[color=#{Palette.Hex(Palette.War)}][b]전사했습니다.[/b][/color]"
+                : s.City >= 0 ? "[b]포위가 풀려 성벽에서 내려왔습니다.[/b]" : "[b]군대가 해산해 고향으로 돌아갔습니다.[/b]";
+            sb.AppendLine($"{fate} {Muted($"쓰러뜨린 적 {s.Kills}명")}");
+            return sb.ToString();
+        }
+        int hp = (int)Math.Clamp(s.Hp / s.MaxHp * 100, 0, 100);
+        sb.AppendLine($"{Muted("체력")} {Bar(hp, hp > 50 ? Palette.Peace : Palette.War)} {hp}%");
+        sb.AppendLine($"{Muted("쓰러뜨린 적")} {s.Kills}명");
+        if (s.Target is { Dead: false } foe) sb.AppendLine($"{Muted("싸우는 상대")} {N(world.Nations[foe.Nation])}의 {(foe.City >= 0 ? "수비병" : "병사")} {SoldierName(foe)}");
+        if (person != null) sb.AppendLine($"{Muted("공적")} {person.Deeds}{(person.Famous ? " · 명장" : "")}");
+
+        sb.AppendLine();
+        if (army != null)
+        {
+            sb.AppendLine("[b]소속 군대[/b]");
+            if (army.General >= 0 && !general) sb.AppendLine($"  지휘관: 장군 {world.People[army.General].Name}");
+            sb.AppendLine($"  {LabelLayer.Soldiers(army.Str)} · 병사 {army.Soldiers.Count}명 · {ArmyDoing(army)}");
+            if (world.CityById(army.Home) is { } home) sb.AppendLine(Muted($"  {home.Name}에서 출정"));
+        }
+        else if (world.CityById(s.City) is { } walls) sb.AppendLine($"[b]{Escape(walls.Name)}[/b]의 성벽을 지키고 있습니다.");
         return sb.ToString();
     }
 

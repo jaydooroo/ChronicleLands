@@ -37,7 +37,7 @@ public sealed partial class World
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = FormationOffset(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = n.Id, Army = a.Id, Slot = k, X = a.Fx + ox, Y = a.Fy + oy, MaxHp = hp, Hp = hp, Atk = atk };
+            var s = new Soldier { Id = nextSoldierId++, Nation = n.Id, Army = a.Id, Slot = k, Enlisted = Year, X = a.Fx + ox, Y = a.Fy + oy, MaxHp = hp, Hp = hp, Atk = atk };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             a.Soldiers.Add(s);
@@ -69,7 +69,7 @@ public sealed partial class World
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = WallSpot(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = c.Nation, City = c.Id, Slot = k, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
+            var s = new Soldier { Id = nextSoldierId++, Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             list.Add(s);
@@ -247,6 +247,8 @@ public sealed partial class World
     void Fell(Soldier victim, Soldier killer)
     {
         victim.Dead = true;
+        victim.Fell = true;
+        killer.Kills++;
         Cues.Add(new VisualCue(CueKind.Death, (int)victim.X, (int)victim.Y, NationA: victim.Nation, NationB: killer.Nation, Fx: victim.X, Fy: victim.Y, FacesLeft: victim.FacesLeft));
         var w = WarBetween(victim.Nation, killer.Nation);
         if (w != null) w.Dead += victim.MaxHp * 10;

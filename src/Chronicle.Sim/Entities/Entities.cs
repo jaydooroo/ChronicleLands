@@ -188,6 +188,11 @@ public sealed class Soldier
     public long StruckRound { get; set; } = -100;
     public bool FacesLeft { get; set; }
     public bool Dead { get; set; }
+    /// <summary>The year it took up arms, and how many enemies it has struck down since.</summary>
+    public int Enlisted { get; init; }
+    public int Kills { get; set; }
+    /// <summary>True if it was killed, rather than going home with its army or stepping down from the walls.</summary>
+    public bool Fell { get; set; }
 }
 
 public sealed class Person
