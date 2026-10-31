@@ -7,12 +7,12 @@ using Godot;
 namespace ChronicleLands;
 
 /// <summary>
-/// Farmers, traders and settlers that make the numbers visible. Purely presentational: it reads the world,
+/// Farmers, traders, settlers and the standing army (guards, drill squads, border patrols) that make the numbers visible. Purely presentational: it reads the world,
 /// never writes it, and uses its own random generator so the simulation stays deterministic.
 /// </summary>
 public partial class UnitLayer : Node2D
 {
-    enum Kind { Farmer, Trader, Settler }
+    enum Kind { Farmer, Trader, Settler, Patrol }
     enum Phase { Go, Back, Work, Trade, Rest }
 
     sealed class Unit
@@ -26,10 +26,13 @@ public partial class UnitLayer : Node2D
         public Phase Phase;
         public float Timer;
         public bool Dead;
+        /// <summary>Patrols: soldiers in the file, and whether they are marching off to join a field army.</summary>
+        public int Size = 1;
+        public bool Joining;
     }
 
     const int MaxUnits = 1800;
-    static readonly Dictionary<Kind, float> Speed = new() { [Kind.Farmer] = 1.2f, [Kind.Trader] = 1.6f, [Kind.Settler] = 2f };
+    static readonly Dictionary<Kind, float> Speed = new() { [Kind.Farmer] = 1.2f, [Kind.Trader] = 1.6f, [Kind.Settler] = 2f, [Kind.Patrol] = 1f };
 
     public Camera2D Cam { get; set; } = null!;
     /// <summary>Cities whose settlers are still on the road; the map draws them as outlines.</summary>
@@ -41,6 +44,11 @@ public partial class UnitLayer : Node2D
     /// <summary>Spearmen standing guard by each city: the visible face of a nation's standing army.</summary>
     readonly List<(int nation, Vector2 pos, float seed)> guards = [];
     static readonly Vector2[] GuardPosts = [new(-0.95f, 0.5f), new(0.95f, 0.5f), new(-0.55f, 0.95f), new(0.55f, 0.95f)];
+    /// <summary>Soldiers drilling in ranks on a field beside the capital and big border towns.</summary>
+    readonly List<(int nation, Vector2 pos, int size, float seed)> drills = [];
+    static readonly (int dx, int dy)[] DrillSpots = [(2, 1), (-2, 1), (1, 2), (-1, 2), (2, -1), (-2, -1)];
+    /// <summary>For each border city, the foreign nation it faces (from the last sync).</summary>
+    readonly Dictionary<int, int> borderOf = [];
     readonly Dictionary<(int, int), List<Vector2>?> routes = [];
     readonly Random rng = new();
     readonly int[] prev = new int[World.N], queue = new int[World.N];
@@ -148,6 +156,7 @@ public partial class UnitLayer : Node2D
     {
         var farmers = new Dictionary<int, int>();
         var traders = new Dictionary<int, int>();
+        var patrols = new Dictionary<int, int>();
         foreach (var u in units)
         {
             if (u.Dead) continue;
@@ -159,6 +168,12 @@ public partial class UnitLayer : Node2D
             var home = world.CityById(u.Home);
             if (home == null || home.Nation != u.Nation) { u.Dead = true; continue; }
             if (u.Kind == Kind.Farmer) { farmers[home.Id] = farmers.GetValueOrDefault(home.Id) + 1; continue; }
+            if (u.Kind == Kind.Patrol)
+            {
+                if (!u.Joining && Busy(world.Nations[u.Nation])) Join(u);
+                if (!u.Joining) patrols[home.Id] = patrols.GetValueOrDefault(home.Id) + 1;
+                continue;
+            }
             var partner = world.CityById(u.Partner);
             if (partner == null || !TradeOk(home, partner)) { u.Dead = true; continue; }
             traders[home.Id] = traders.GetValueOrDefault(home.Id) + 1;
@@ -174,6 +189,18 @@ public partial class UnitLayer : Node2D
             int wantFarmers = Mathf.Clamp((int)Math.Round(c.Pop / 70), 1, 5);
             for (int k = farmers.GetValueOrDefault(c.Id); k < wantFarmers && budget > 0; k++, budget--)
                 units.Add(new Unit { Id = nextId++, Kind = Kind.Farmer, Nation = c.Nation, Home = c.Id, Points = [Center(c.X, c.Y)], Pos = Center(c.X, c.Y), Phase = Phase.Rest, Timer = (float)rng.NextDouble() * 2 });
+
+            var n = world.Nations[c.Nation];
+            bool border = borderOf.TryGetValue(c.Id, out int foe);
+            if ((border || c.Pop >= 150) && !Busy(n))
+            {
+                // Border towns send soldiers out to walk the frontier, more of them where the neighbour is hostile;
+                // big inland towns keep one patrol walking their own fields.
+                int wantPatrols = !border ? 1 : 1 + (world.GetRelation(n, world.Nations[foe]) < -20 ? 1 : 0);
+                int size = Mathf.Clamp((int)Math.Round(Math.Sqrt(world.Strength(n)) / 25) + 1, 2, 4);
+                for (int k = patrols.GetValueOrDefault(c.Id); k < wantPatrols && budget > 0; k++, budget--)
+                    units.Add(new Unit { Id = nextId++, Kind = Kind.Patrol, Nation = c.Nation, Home = c.Id, Size = size, Points = [Center(c.X, c.Y)], Pos = Center(c.X, c.Y), Phase = Phase.Rest, Timer = (float)rng.NextDouble() * 3 });
+            }
 
             int wantTraders = c.Pop >= 300 ? 2 : c.Pop >= 90 ? 1 : 0;
             for (int k = traders.GetValueOrDefault(c.Id); k < wantTraders && budget > 0; k++, budget--)
@@ -192,6 +219,8 @@ public partial class UnitLayer : Node2D
     void PlaceGuards()
     {
         guards.Clear();
+        drills.Clear();
+        borderOf.Clear();
         foreach (var c in world.Cities)
         {
             if (Settling.Contains(c.Id)) continue;
@@ -205,11 +234,80 @@ public partial class UnitLayer : Node2D
                     int o = world.Owner[World.Idx(x, y)];
                     if (o >= 0 && o != n.Id) { foreign = o; break; }
                 }
+            if (foreign >= 0) borderOf[c.Id] = foreign;
+            PlaceDrill(c, n, foreign >= 0);
             int count = n.Capital == c.Id ? 3 : foreign >= 0 ? 2 : 1;
             if (foreign >= 0 && world.AtWar(n.Id, foreign)) count++;
             for (int k = 0; k < Math.Min(count, GuardPosts.Length); k++)
                 guards.Add((n.Id, (Center(c.X, c.Y) + GuardPosts[k]) * MapView.TS, (float)(c.Id * 1.7 + k)));
         }
+    }
+
+    /// <summary>A nation whose soldiers are away with its field armies: mobilizing or at war.</summary>
+    bool Busy(Nation n) => n.MobilizeTarget >= 0 || world.WarsOf(n) > 0;
+
+    /// <summary>Sends a patrol to the nearest of its nation's field armies; it disappears into the army on arrival.</summary>
+    void Join(Unit u)
+    {
+        Vector2? best = null;
+        float bd = float.MaxValue;
+        foreach (var a in world.Armies)
+        {
+            if (a.Dead || a.Nation != u.Nation) continue;
+            var at = Center(a.X, a.Y);
+            float d = at.DistanceSquaredTo(u.Pos);
+            if (d < bd) { bd = d; best = at; }
+        }
+        if (best == null || bd > 30 * 30) return;
+        u.Joining = true;
+        u.Points = [u.Pos, best.Value];
+        u.Index = 0;
+        u.Phase = Phase.Go;
+    }
+
+    /// <summary>The capital, and big border towns of strong nations, keep a squad drilling on open ground beside the walls.</summary>
+    void PlaceDrill(City c, Nation n, bool border)
+    {
+        double strength = world.Strength(n);
+        bool capital = n.Capital == c.Id;
+        if (!capital && !(border && c.Pop >= 260 && strength > 1500)) return;
+        int size = Mathf.Clamp((int)(Math.Sqrt(strength) / (capital ? 10 : 16)), 3, 9);
+        if (Busy(n)) size = Math.Max(2, size / 2); // most of the army is in the field
+        foreach (var (dx, dy) in DrillSpots)
+        {
+            int x = c.X + dx, y = c.Y + dy;
+            if (!World.InBounds(x, y)) continue;
+            int i = World.Idx(x, y);
+            if (world.Owner[i] != n.Id || world.CityAt[i] >= 0 || world.Terr[i] < (int)Terrain.Sand || world.Terr[i] >= (int)Terrain.Mountain) continue;
+            drills.Add((n.Id, Center(x, y) * MapView.TS, size, c.Id * 0.37f));
+            return;
+        }
+    }
+
+    /// <summary>A point on this nation's side of the frontier near the city to keep watch from; inland, any of its own land nearby.</summary>
+    Vector2? PickFrontier(City c)
+    {
+        if (!borderOf.ContainsKey(c.Id))
+        {
+            for (int k = 0; k < 12; k++)
+            {
+                int x = c.X + rng.Next(-4, 5), y = c.Y + rng.Next(-4, 5);
+                if (!World.InBounds(x, y) || (x == c.X && y == c.Y)) continue;
+                int i = World.Idx(x, y);
+                if (world.Owner[i] == c.Nation && world.Terr[i] >= (int)Terrain.Sand && world.Terr[i] < (int)Terrain.Mountain) return Center(x, y);
+            }
+            return null;
+        }
+        for (int k = 0; k < 24; k++)
+        {
+            int x = c.X + rng.Next(-6, 7), y = c.Y + rng.Next(-6, 7);
+            if (x < 1 || y < 1 || x >= World.W - 1 || y >= World.H - 1) continue;
+            int i = World.Idx(x, y);
+            if (world.Owner[i] != c.Nation || world.Terr[i] < (int)Terrain.Sand) continue;
+            foreach (int j in new[] { i - 1, i + 1, i - World.W, i + World.W })
+                if (world.Owner[j] >= 0 && world.Owner[j] != c.Nation) return Center(x, y);
+        }
+        return null;
     }
 
     /// <summary>Moves units; <paramref name="ts"/> is game-seconds (real seconds times speed).</summary>
@@ -233,6 +331,19 @@ public partial class UnitLayer : Node2D
                         var field = home == null ? null : PickField(home);
                         if (field == null) { u.Timer = 1; continue; }
                         u.Points = [Center(home!.X, home.Y), field.Value];
+                        u.Index = 0;
+                        u.Phase = Phase.Go;
+                    }
+                }
+                else if (u.Kind == Kind.Patrol)
+                {
+                    if (u.Phase == Phase.Work) { u.Points.Reverse(); u.Index = 0; u.Phase = Phase.Back; }
+                    else
+                    {
+                        var home = world.CityById(u.Home);
+                        var post = home == null ? null : PickFrontier(home);
+                        if (post == null) { u.Timer = 2; continue; }
+                        u.Points = [Center(home!.X, home.Y), post.Value];
                         u.Index = 0;
                         u.Phase = Phase.Go;
                     }
@@ -261,6 +372,11 @@ public partial class UnitLayer : Node2D
                 case Kind.Settler:
                     Settling.Remove(u.City);
                     u.Dead = true;
+                    break;
+                case Kind.Patrol:
+                    if (u.Joining) u.Dead = true;
+                    else if (u.Phase == Phase.Go) { u.Phase = Phase.Work; u.Timer = 2f + (float)rng.NextDouble() * 2; }
+                    else { u.Phase = Phase.Rest; u.Timer = 1.5f + (float)rng.NextDouble() * 2; }
                     break;
                 case Kind.Farmer:
                     if (u.Phase == Phase.Go) { u.Phase = Phase.Work; u.Timer = 1.5f + (float)rng.NextDouble() * 2; }
@@ -306,6 +422,21 @@ public partial class UnitLayer : Node2D
                 float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
                 Sprites.Draw(this, person, pos + new Vector2(sway, 0), gq, Palette.Of(n), flip: pos.X > 0 && ((int)seed & 1) == 1);
             }
+
+            // Drill squads stand in ranks of three and strike in unison, with an officer out front.
+            foreach (var (nation, pos, size, seed) in drills)
+            {
+                if (!area.HasPoint(pos) || !world.Nations[nation].Alive) continue;
+                var n = world.Nations[nation];
+                float gap = Sprites.Villager(n.Race).Width * gq * 1.1f;
+                int strike = Sprites.ActFrame(animTime * 0.8 + seed, 0);
+                for (int k = size - 1; k >= 0; k--)
+                {
+                    var at = pos + new Vector2((k % 3 - 1) * gap, (k / 3 - 0.5f) * gap * 0.75f);
+                    Sprites.Draw(this, Sprites.Person(n.Race, Role.Soldier, strike), at, gq, Palette.Of(n));
+                }
+                Sprites.Draw(this, Sprites.Person(n.Race, Role.General, 1), pos + new Vector2(-gap * 2.2f, -gap * 0.2f), gq, Palette.Of(n));
+            }
         }
 
         foreach (var u in units)
@@ -335,6 +466,22 @@ public partial class UnitLayer : Node2D
                 case Kind.Trader:
                     Sprites.Draw(this, Sprites.Cart, p - new Vector2(0, bob * 0.5f), q, col);
                     break;
+                case Kind.Patrol:
+                {
+                    // A file of soldiers; on watch at the frontier they stand and face outwards.
+                    var heading = u.Points.Count > 1 ? u.Points[^1] - u.Points[0] : Vector2.Right;
+                    var dir = moving && u.Index < u.Points.Count - 1 ? u.Points[u.Index + 1] - u.Pos : heading;
+                    dir = dir.LengthSquared() < 1e-6f ? Vector2.Right : dir.Normalized();
+                    bool left = moving ? dir.X < -0.01f : u.Phase == Phase.Work ? heading.X < 0 : (u.Id & 1) == 1;
+                    float gap = Sprites.Villager(world.Nations[u.Nation].Race).Width * q * 1.15f;
+                    for (int k = u.Size - 1; k >= 0; k--)
+                    {
+                        int f = moving ? Sprites.WalkFrame(animTime, u.Id + k) : 1;
+                        var at = p - dir * gap * k - new Vector2(0, bob) + (moving ? Vector2.Zero : new Vector2(0, k % 2 * gap * 0.3f));
+                        Sprites.Draw(this, Sprites.Person(world.Nations[u.Nation].Race, Role.Soldier, f), at, q, col, flip: left);
+                    }
+                    break;
+                }
                 default:
                     for (int k = 0; k < 3; k++)
                     {
