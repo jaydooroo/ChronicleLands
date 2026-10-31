@@ -1,4 +1,5 @@
 using Chronicle.Sim;
+using Chronicle.Sim.Entities;
 using Godot;
 
 namespace ChronicleLands;
@@ -14,6 +15,7 @@ public partial class LabelLayer : Node2D
     public UnitLayer Units { get; set; } = null!;
     public Font Font { get; set; } = null!;
     public World World { get; set; } = null!;
+    public BattleLayer Battles { get; set; } = null!;
 
     static readonly Color Outline = new(0.05f, 0.07f, 0.08f, 0.85f);
     static readonly Color Text = new("f1ecdf");
@@ -39,17 +41,45 @@ public partial class LabelLayer : Node2D
             DrawString(Font, p - new Vector2(80, 0), c.Name, HorizontalAlignment.Center, 160, size, Text);
         }
 
-        if (s < 16) return;
+        foreach (var f in Battles.Floaters)
+        {
+            var p = ToScreen(f.Pos, view);
+            DrawStringOutline(Font, p - new Vector2(60, 0), f.Text, HorizontalAlignment.Center, 120, 15, 5, Outline with { A = 0.85f * f.Alpha });
+            DrawString(Font, p - new Vector2(60, 0), f.Text, HorizontalAlignment.Center, 120, 15, f.Color with { A = f.Alpha });
+        }
+
+        // Each army carries a plaque: how many soldiers and what it is doing, plus its general when zoomed in.
+        if (s < 6) return;
         float uz = Mathf.Clamp(s * 0.3f, 1.3f, 4f);
         foreach (var a in World.Armies)
         {
-            if (a.Dead || a.General < 0) continue;
+            if (a.Dead) continue;
             var head = new Vector2(Mathf.Lerp(a.PrevX, a.X, Map.Frac) + 0.5f, Mathf.Lerp(a.PrevY, a.Y, Map.Frac) + 0.5f) * MapView.TS;
-            var star = ToScreen(head, view) + new Vector2(uz * 1.4f, -uz * 4.5f - uz * 1.8f);
-            var p = star + new Vector2(Math.Max(2.5f, uz * 1.1f) + 3, 4);
-            string name = World.People[a.General].Name;
-            DrawStringOutline(Font, p, name, HorizontalAlignment.Left, -1, 11, 3, Outline);
-            DrawString(Font, p, name, HorizontalAlignment.Left, -1, 11, Palette.Gold);
+            var top = ToScreen(head, view) + new Vector2(0, -uz * 4.5f - 6);
+            if (top.X < -80 || top.Y < -20 || top.X > view.X + 80 || top.Y > view.Y + 20) continue;
+            var (state, color) = a.State switch
+            {
+                ArmyState.Siege => ("공성", new Color("f08a4b")),
+                ArmyState.Retreat => ("퇴각", new Color("b0aca0")),
+                ArmyState.Return => ("귀환", new Color("74b592")),
+                _ => ("행군", Palette.Of(World.Nations[a.Nation])),
+            };
+            string plaque = $"{Soldiers(a.Str)} · {state}";
+            DrawStringOutline(Font, top - new Vector2(70, 0), plaque, HorizontalAlignment.Center, 140, 11, 4, Outline);
+            DrawString(Font, top - new Vector2(70, 0), plaque, HorizontalAlignment.Center, 140, 11, color);
+            if (a.General >= 0 && s >= 16)
+            {
+                string name = "장군 " + World.People[a.General].Name;
+                DrawStringOutline(Font, top - new Vector2(70, 13), name, HorizontalAlignment.Center, 140, 11, 3, Outline);
+                DrawString(Font, top - new Vector2(70, 13), name, HorizontalAlignment.Center, 140, 11, Palette.Gold);
+            }
         }
+    }
+
+    /// <summary>Army strength as a head count: "860명", "1.2천", "3.4만".</summary>
+    public static string Soldiers(double str)
+    {
+        double men = str * 10;
+        return men >= 10000 ? $"{men / 10000:0.#}만" : men >= 1000 ? $"{men / 1000:0.#}천" : $"{men:0}명";
     }
 }

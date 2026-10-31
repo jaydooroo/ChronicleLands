@@ -38,6 +38,9 @@ public partial class UnitLayer : Node2D
 
     World world = null!;
     readonly List<Unit> units = [];
+    /// <summary>Spearmen standing guard by each city: the visible face of a nation's standing army.</summary>
+    readonly List<(int nation, Vector2 pos, float seed)> guards = [];
+    static readonly Vector2[] GuardPosts = [new(-0.95f, 0.5f), new(0.95f, 0.5f), new(-0.55f, 0.95f), new(0.55f, 0.95f)];
     readonly Dictionary<(int, int), List<Vector2>?> routes = [];
     readonly Random rng = new();
     readonly int[] prev = new int[World.N], queue = new int[World.N];
@@ -161,6 +164,7 @@ public partial class UnitLayer : Node2D
             traders[home.Id] = traders.GetValueOrDefault(home.Id) + 1;
         }
         units.RemoveAll(u => u.Dead);
+        PlaceGuards();
 
         int budget = MaxUnits - units.Count;
         foreach (var c in world.Cities)
@@ -181,6 +185,30 @@ public partial class UnitLayer : Node2D
                 if (route == null || route.Count > 70) break;
                 units.Add(new Unit { Id = nextId++, Kind = Kind.Trader, Nation = c.Nation, Home = c.Id, Partner = p.Id, Points = [.. route], Pos = route[0] });
             }
+        }
+    }
+
+    /// <summary>Capitals keep three guards, border towns two, others one; a border town at war adds one more.</summary>
+    void PlaceGuards()
+    {
+        guards.Clear();
+        foreach (var c in world.Cities)
+        {
+            if (Settling.Contains(c.Id)) continue;
+            var n = world.Nations[c.Nation];
+            int foreign = -1;
+            for (int dy = -3; dy <= 3 && foreign < 0; dy++)
+                for (int dx = -3; dx <= 3; dx++)
+                {
+                    int x = c.X + dx, y = c.Y + dy;
+                    if (!World.InBounds(x, y)) continue;
+                    int o = world.Owner[World.Idx(x, y)];
+                    if (o >= 0 && o != n.Id) { foreign = o; break; }
+                }
+            int count = n.Capital == c.Id ? 3 : foreign >= 0 ? 2 : 1;
+            if (foreign >= 0 && world.AtWar(n.Id, foreign)) count++;
+            for (int k = 0; k < Math.Min(count, GuardPosts.Length); k++)
+                guards.Add((n.Id, (Center(c.X, c.Y) + GuardPosts[k]) * MapView.TS, (float)(c.Id * 1.7 + k)));
         }
     }
 
@@ -266,6 +294,23 @@ public partial class UnitLayer : Node2D
         var view = GetViewportRect();
         var tl = Cam.GetScreenCenterPosition() - view.Size / 2 / zoom;
         var area = new Rect2(tl, view.Size / zoom).Grow(16 * px);
+
+        if (s >= 6)
+        {
+            float gq = MapView.PersonPixel(zoom);
+            foreach (var (nation, pos, seed) in guards)
+            {
+                if (!area.HasPoint(pos) || nation >= world.Nations.Count || !world.Nations[nation].Alive) continue;
+                var n = world.Nations[nation];
+                var person = Sprites.Villager(n.Race);
+                float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
+                var foot = pos + new Vector2(sway, 0);
+                Sprites.Draw(this, person, foot, gq, Palette.Of(n));
+                float top = foot.Y - person.Height * gq;
+                DrawLine(new Vector2(foot.X + gq * 3.5f, top - gq * 2.5f), new Vector2(foot.X + gq * 3.5f, foot.Y - gq), new Color("d9d3c1"), Math.Max(px, gq * 0.6f));
+                DrawRect(new Rect2(foot.X + gq * 3f, top - gq * 3.2f, gq, gq), new Color("c4ced6"));
+            }
+        }
 
         foreach (var u in units)
         {

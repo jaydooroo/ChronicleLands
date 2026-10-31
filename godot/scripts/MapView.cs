@@ -1,6 +1,7 @@
 using Chronicle.Sim;
 using Chronicle.Sim.Chronicle;
 using Chronicle.Sim.Core;
+using Chronicle.Sim.Entities;
 using Godot;
 
 namespace ChronicleLands;
@@ -222,7 +223,7 @@ public partial class MapView : Node2D
             var n = world.Nations[c.Nation];
             var rect = CityRect(c, zoom);
             bool settling = Units.Settling.Contains(c.Id);
-            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n), settling ? 0.45f : 1f, outline: true);
+            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n), settling ? 0.45f : 1f);
             if (siegeAt.TryGetValue(c.Id, out double st) && now - st < 1.5)
             {
                 float z = rect.Size.X / 2;
@@ -281,10 +282,18 @@ public partial class MapView : Node2D
             var perp = new Vector2(-dir.Y, dir.X);
             var head = pos * TS;
 
+            bool goingHome = a.State is ArmyState.Retreat or ArmyState.Return;
             if (a.PathIndex < a.Path.Length - 1)
             {
+                // Red dashes towards the enemy; grey for a beaten army falling back; green for a peaceful march home.
+                var lineColor = a.State switch
+                {
+                    ArmyState.Retreat => new Color(0.75f, 0.75f, 0.75f, 0.45f),
+                    ArmyState.Return => new Color(0.45f, 0.8f, 0.55f, 0.45f),
+                    _ => new Color(0.94f, 0.35f, 0.24f, 0.5f),
+                };
                 int far = a.Path[Math.Min(a.Path.Length - 1, a.PathIndex + 6)];
-                DrawDashedLine(head, TileCenter(far % World.W, far / World.W), new Color(0.94f, 0.35f, 0.24f, 0.5f), px, 3 * px);
+                DrawDashedLine(head, TileCenter(far % World.W, far / World.W), lineColor, px, 3 * px);
             }
 
             int soldiers = Mathf.Clamp((int)Math.Round(Math.Sqrt(a.Str) / 2), 3, 16);
@@ -292,24 +301,27 @@ public partial class MapView : Node2D
             float q = PersonPixel(1f / px);
             float gap = Math.Max(0.3f * TS, person.Width * q * 1.05f) / TS;
             bool guns = n.Era >= 4 && world.RaceOf(n).Key == "human";
+            var bodyColor = a.State == ArmyState.Retreat ? col.Darkened(0.35f) : col;
             for (int k = soldiers - 1; k >= 0; k--)
             {
                 int row = k / 4;
                 float colOff = k % 4 - 1.5f;
                 var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
-                float bob = Math.Abs(Mathf.Sin((float)(now * 11 + k + a.Id))) * q * 1.2f;
+                float bob = Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 1.2f;
                 var foot = sp - new Vector2(0, bob);
-                Sprites.Draw(this, person, foot, q, col);
+                Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f);
+                if (a.State == ArmyState.Retreat) continue; // a broken army trails its weapons
                 float top = foot.Y - person.Height * q;
                 var weapon = new Color("d9d3c1");
                 if (guns) DrawLine(new Vector2(foot.X + q * 1.5f, top + q * 3.5f), new Vector2(foot.X + q * 5f, top + q * 2.5f), new Color("3a3a3a"), Math.Max(px, q));
                 else DrawLine(new Vector2(foot.X + q * 3f, top - q * 2f), new Vector2(foot.X + q * 3f, foot.Y - q), weapon, Math.Max(px, q * 0.6f));
             }
 
-            float pole = uz * 4.5f;
+            // A retreating army flies a lowered white flag; everyone else flies the nation's colours.
+            float pole = uz * 4.5f, flagTop = a.State == ArmyState.Retreat ? pole * 0.55f : pole;
             DrawLine(head, head - new Vector2(0, pole), Palette.Ink, 1.5f * px);
-            Vector2[] flag = [head - new Vector2(0, pole), head + new Vector2(uz * 3, -pole + uz * 1.1f), head + new Vector2(0, -pole + uz * 2.2f)];
-            DrawColoredPolygon(flag, col);
+            Vector2[] flag = [head - new Vector2(0, flagTop), head + new Vector2(uz * 3, -flagTop + uz * 1.1f), head + new Vector2(0, -flagTop + uz * 2.2f)];
+            DrawColoredPolygon(flag, a.State == ArmyState.Retreat ? new Color("e8e2d2") : col);
             DrawPolyline([flag[0], flag[1], flag[2], flag[0]], Palette.Ink, px);
 
             if (a.General >= 0)

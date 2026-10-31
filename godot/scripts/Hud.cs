@@ -35,7 +35,7 @@ public partial class Hud : Control
 
     public Main Main { get; set; } = null!;
     public Font UiFont { get; private set; } = null!;
-    public bool Modal => historyWindow.Visible;
+    public bool Modal => historyWindow.Visible || helpWindow.Visible;
 
     World world = null!;
     Label yearLabel = null!, hint = null!, tipLabel = null!;
@@ -44,7 +44,7 @@ public partial class Hud : Control
     Button tabNow = null!, tabHistory = null!, soundButton = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
-    Window historyWindow = null!;
+    Window historyWindow = null!, helpWindow = null!;
     string detailTab = "now";
     double flashUntil;
 
@@ -62,6 +62,54 @@ public partial class Hud : Control
         BuildToolbar();
         BuildTooltip();
         BuildHistoryWindow();
+        BuildHelpWindow();
+    }
+
+    const string HelpText =
+        "[font_size=22][b]이 세계는 어떻게 돌아가나요?[/b][/font_size]\n\n" +
+        "[b]1년 = 12개월.[/b] 1× 속도에서 1초가 1년입니다. 군대는 매달, 경제·연구·외교는 매년 움직입니다.\n\n" +
+        "[font_size=17][b]군대와 전쟁[/b][/font_size]\n" +
+        "• [b]수비대[/b]: 평소에도 도시마다 창병이 서 있습니다. 수도 3명, 국경 도시 2명, 그 외 1명이며 전쟁 중인 국경 도시는 1명이 더 섭니다.\n" +
+        "• [b]출정[/b]: 전쟁이 선포되면 적과 가장 가까운 도시에서 군대가 꾸려집니다. 그 도시 인구의 일부가 병사가 됩니다. 병력은 인구, 시대, 종족의 무력, 지도자와 정치 체제에 따라 정해집니다.\n" +
+        "• [b]행군[/b]: 군대는 가장 가까운 적 도시를 향해 걷습니다. 빨간 점선이 가는 길입니다. 깃발 위 글자는 병력과 상태입니다.\n" +
+        "• [b]전투[/b]: 적 군대와 마주치면 싸웁니다. 진 쪽은 병력의 절반 이상을 잃고 [b]흰 깃발을 내린 채 고향으로 퇴각[/b]합니다(회색 점선). 너무 약해졌거나 퇴각하다 다시 잡히면 전멸합니다.\n" +
+        "• [b]지형[/b]: 인간은 평지, 실반은 숲, 바위족은 산, 엄니족은 초원과 사막에서 더 강합니다. 자기 영토에서 싸우면 유리합니다.\n" +
+        "• [b]공성[/b]: 적 도시에 닿으면 매달 공격합니다. 수도와 산 위의 도시는 단단합니다. 이기면 도시와 그 주변 땅을 빼앗습니다.\n" +
+        "• [b]종전[/b]: 시간이 지날수록 평화 조약 가능성이 커집니다. 전쟁이 끝나면 군대는 [b]초록 점선을 따라 집으로 걸어가[/b] 도시에 합류합니다.\n\n" +
+        "[font_size=17][b]동맹[/b][/font_size]\n" +
+        "공동의 적이 있는 우호국끼리 동맹을 맺습니다. 동맹국은 서로 싸우지 않고, 자원과 기술을 나누며, 공격받으면 함께 참전합니다. 지도에서 수도를 잇는 점선이 동맹입니다.\n\n" +
+        "[font_size=17][b]신의 개입[/b][/font_size]\n" +
+        "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n\n" +
+        "[font_size=17][b]조작[/b][/font_size]\n" +
+        "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 1/2/3: 속도 · Home: 전체 지도 · Esc: 선택 취소";
+
+    void BuildHelpWindow()
+    {
+        helpWindow = new Window { Title = "도움말", Visible = false, Size = new Vector2I(780, 720), Transient = true, Exclusive = true, WrapControls = false };
+        helpWindow.CloseRequested += CloseHelp;
+        var margin = new MarginContainer();
+        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 22);
+        var text = MakeRich(0, true);
+        text.AddThemeFontSizeOverride("normal_font_size", 14);
+        text.AddThemeFontSizeOverride("bold_font_size", 14);
+        text.Text = HelpText;
+        margin.AddChild(text);
+        helpWindow.AddChild(margin);
+        AddChild(helpWindow);
+    }
+
+    public void OpenHelp()
+    {
+        Main.PauseForModal(true);
+        helpWindow.PopupCentered();
+    }
+
+    public void CloseHelp()
+    {
+        if (!helpWindow.Visible) return;
+        helpWindow.Hide();
+        Main.PauseForModal(false);
     }
 
     // ---------------------------------------------------------------- construction
@@ -145,6 +193,7 @@ public partial class Hud : Control
         soundButton = new Button { Text = "소리 켬", FocusMode = FocusModeEnum.None };
         soundButton.Pressed += () => Main.ToggleSound();
         row.AddChild(soundButton);
+        AddButton(row, "도움말", OpenHelp);
         AddButton(row, "여기까지의 역사", OpenHistory);
         AddButton(row, "저장", () => Flash(Main.Save()));
         AddButton(row, "불러오기", () => Flash(Main.Load()));

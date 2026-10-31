@@ -93,7 +93,8 @@ public sealed partial class World
         if (!wars.Remove(w)) return;
         warByKey.Remove(Key(w.A, w.B));
         foreach (var army in Armies)
-            if ((army.Nation == w.A && army.Enemy == w.B) || (army.Nation == w.B && army.Enemy == w.A)) army.Dead = true;
+            if (!army.Dead && ((army.Nation == w.A && army.Enemy == w.B) || (army.Nation == w.B && army.Enemy == w.A)))
+                SendHome(army, ArmyState.Return);
         foreach (var child in wars.Where(x => x.Parent == w.Id).ToList()) EndWar(child, how.Length > 0 ? "본 전쟁 종결" : "");
         var a = Nations[w.A];
         var b = Nations[w.B];

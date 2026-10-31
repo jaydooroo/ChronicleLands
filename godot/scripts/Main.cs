@@ -68,7 +68,7 @@ public partial class Main : Node
         hud = new Hud { Main = this };
         hudCanvas.AddChild(hud);
         map.Font = hud.UiFont;
-        labels = new LabelLayer { Cam = cam, Map = map, Units = units, Font = hud.UiFont };
+        labels = new LabelLayer { Cam = cam, Map = map, Units = units, Font = hud.UiFont, Battles = battles };
         labelCanvas.AddChild(labels);
 
         ulong? seed = null;
@@ -347,7 +347,7 @@ public partial class Main : Node
                 else if (key.Keycode == Key.Key2) SetSpeed(3);
                 else if (key.Keycode == Key.Key3) SetSpeed(10);
                 else if (key.Keycode == Key.Home) ShowWholeMap();
-                else if (key.Keycode == Key.Escape) { hud.CloseHistory(); CancelPending(); }
+                else if (key.Keycode == Key.Escape) { hud.CloseHistory(); hud.CloseHelp(); CancelPending(); }
                 break;
 
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown, Pressed: true } wheel:
@@ -477,7 +477,15 @@ public partial class Main : Node
         foreach (var a in World.Armies)
         {
             if (a.Dead || a.X != tile.X || a.Y != tile.Y) continue;
-            lines.Add($"{World.NameOf(World.Nations[a.Nation])} 군대 · 병력 {a.Str * 10:N0} → {World.NameOf(World.Nations[a.Enemy])}");
+            string doing = a.State switch
+            {
+                Chronicle.Sim.Entities.ArmyState.Siege => $"{World.CityById(a.Target)?.Name} 공성 중",
+                Chronicle.Sim.Entities.ArmyState.Retreat => $"패배 후 {World.CityById(a.Home)?.Name}(으)로 퇴각 중",
+                Chronicle.Sim.Entities.ArmyState.Return => $"전쟁이 끝나 {World.CityById(a.Home)?.Name}(으)로 귀환 중",
+                _ => $"{World.NameOf(World.Nations[a.Enemy])}의 {World.CityById(a.Target)?.Name}(으)로 행군 중",
+            };
+            lines.Add($"{World.NameOf(World.Nations[a.Nation])} 군대 · {LabelLayer.Soldiers(a.Str)}");
+            lines.Add(doing);
             if (a.General >= 0) lines.Add($"장군 {World.People[a.General].Name} · 공적 {World.People[a.General].Deeds}");
         }
         var (f, tr, s) = units.CountAt(tile.X, tile.Y);

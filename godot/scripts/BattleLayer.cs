@@ -13,7 +13,10 @@ public partial class BattleLayer : Node2D
     sealed class Fighter
     {
         public int Nation, Race;
-        public Vector2 From, To;
+        /// <summary>-1 for the winners' line, +1 for the losers'.</summary>
+        public float Side;
+        /// <summary>Position along the line, in slots from its middle.</summary>
+        public float Slot;
         public bool Loser;
         public float FallAt;
         public float Seed;
@@ -22,7 +25,7 @@ public partial class BattleLayer : Node2D
     sealed class Skirmish
     {
         public List<Fighter> Fighters = [];
-        public Vector2 Center;
+        public Vector2 Center, Axis, Across;
         public double Start;
     }
 
@@ -31,6 +34,17 @@ public partial class BattleLayer : Node2D
     const int MaxSkirmishes = 30;
     public Camera2D Cam { get; set; } = null!;
     public World World { get; set; } = null!;
+
+    /// <summary>"격파!" text rising over a won battle, drawn crisply by the label layer.</summary>
+    public readonly record struct Floater(Vector2 Pos, string Text, Color Color, float Alpha);
+
+    public IEnumerable<Floater> Floaters => skirmishes.Select(s =>
+    {
+        float t = (float)(now - s.Start);
+        var winner = s.Fighters[0];
+        float alpha = t < 0.6f ? 0 : Mathf.Clamp(1 - (t - 1.6f) / 0.8f, 0, 1);
+        return new Floater(s.Center - new Vector2(0, MapView.TS * (1.6f + Math.Max(0, t - 0.6f) * 0.5f)), "격파!", Palette.Of(World.Nations[winner.Nation]).Lightened(0.35f), alpha);
+    }).Where(f => f.Alpha > 0);
 
     readonly List<Skirmish> skirmishes = [];
     readonly List<Arrow> arrows = [];
@@ -55,28 +69,22 @@ public partial class BattleLayer : Node2D
 
     void SpawnSkirmish(VisualCue cue)
     {
-        var center = Tile(cue.X, cue.Y);
-        int perSide = Mathf.Clamp(2 + (int)(cue.Size / 60), 2, 7);
-        float angle = (float)(rng.NextDouble() * Mathf.Tau);
+        int perSide = Mathf.Clamp(2 + (int)(cue.Size / 80), 2, 5);
+        // Lines face each other across a mostly horizontal axis so the figures stay readable.
+        float angle = (float)((rng.NextDouble() - 0.5) * 0.8) + (rng.NextDouble() < 0.5 ? 0 : Mathf.Pi);
         var axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-        var across = new Vector2(-axis.Y, axis.X);
-        var s = new Skirmish { Center = center, Start = now };
+        var s = new Skirmish { Center = Tile(cue.X, cue.Y), Axis = axis, Across = new Vector2(-axis.Y, axis.X), Start = now };
         for (int side = 0; side < 2; side++)
         {
             int nation = side == 0 ? cue.NationA : cue.NationB;
-            float dir = side == 0 ? -1 : 1;
             for (int k = 0; k < perSide; k++)
-            {
-                float spread = (k - (perSide - 1) / 2f) * 0.32f * MapView.TS;
                 s.Fighters.Add(new Fighter
                 {
-                    Nation = nation, Race = World.Nations[nation].Race, Loser = side == 1,
-                    From = center + axis * dir * 1.4f * MapView.TS + across * spread,
-                    To = center + axis * dir * 0.22f * MapView.TS + across * spread,
+                    Nation = nation, Race = World.Nations[nation].Race, Loser = side == 1, Side = side == 0 ? -1 : 1,
+                    Slot = k - (perSide - 1) / 2f,
                     FallAt = 0.8f + (float)rng.NextDouble() * 0.6f,
                     Seed = (float)rng.NextDouble() * 10,
                 });
-            }
         }
         skirmishes.Add(s);
     }
@@ -113,19 +121,25 @@ public partial class BattleLayer : Node2D
         {
             float t = (float)(now - s.Start);
             if (t is > 0.5f and < 1.7f)
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < 2; k++)
                 {
-                    float a = k * 1.7f + t * 2;
-                    var p = s.Center + new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.6f) * MapView.TS * 0.5f;
-                    DrawCircle(p, MapView.TS * (0.18f + 0.06f * Mathf.Sin(t * 5 + k)), new Color(0.78f, 0.68f, 0.5f, 0.25f));
+                    float a = k * 2.6f + t * 2;
+                    var p = s.Center + new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.5f) * MapView.TS * 0.4f;
+                    DrawCircle(p, MapView.TS * 0.16f, new Color(0.78f, 0.68f, 0.5f, 0.14f));
                 }
 
             foreach (var f in s.Fighters)
             {
-                float approach = Mathf.Clamp(t / 0.5f, 0, 1);
-                var pos = f.From.Lerp(f.To, approach);
-                var color = Palette.Of(World.Nations[f.Nation]);
                 var person = Sprites.Villager(f.Race);
+                // Spacing follows the sprite size at the current zoom so figures never pile into one blob.
+                float width = person.Width * q;
+                float spread = Math.Max(0.32f * MapView.TS, width * 1.15f);
+                var lineOffset = s.Across * f.Slot * spread;
+                var from = s.Center + s.Axis * f.Side * (1.4f * MapView.TS + width) + lineOffset;
+                var to = s.Center + s.Axis * f.Side * (0.2f * MapView.TS + width * 0.55f) + lineOffset;
+                float approach = Mathf.Clamp(t / 0.5f, 0, 1);
+                var pos = from.Lerp(to, approach);
+                var color = Palette.Of(World.Nations[f.Nation]);
                 bool fallen = f.Loser && t > f.FallAt;
                 float fade = f.Loser ? Mathf.Clamp(1 - (t - 2.0f) / 0.6f, 0, 1) : Mathf.Clamp(1 - (t - 1.8f) / 0.6f, 0, 1);
                 if (fade <= 0) continue;

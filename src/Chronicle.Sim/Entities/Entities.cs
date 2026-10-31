@@ -75,8 +75,14 @@ public sealed class City
     public int Founded { get; init; }
 }
 
+/// <summary>What an army is doing: marching on an enemy city, besieging it, falling back after a defeat, or going home after peace.</summary>
+public enum ArmyState { March, Siege, Retreat, Return }
+
 public sealed class Army
 {
+    public ArmyState State { get; set; } = ArmyState.March;
+    /// <summary>The city it was raised from and goes back to.</summary>
+    public int Home { get; set; } = -1;
     public int Id { get; init; }
     public int Nation { get; init; }
     public int Enemy { get; init; }

@@ -78,7 +78,8 @@ public sealed partial class World
             truceUntil[Key(A.Id, B.Id)] = Year + 15;
             SetRelation(A, B, Math.Max(GetRelation(A, B), -10));
             foreach (var army in Armies)
-                if ((army.Nation == A.Id && army.Enemy == B.Id) || (army.Nation == B.Id && army.Enemy == A.Id)) army.Dead = true;
+                if (!army.Dead && ((army.Nation == A.Id && army.Enemy == B.Id) || (army.Nation == B.Id && army.Enemy == A.Id)))
+                    SendHome(army, ArmyState.Return);
         }
         EndWar(w, byGod ? "신의 뜻" : "평화 조약");
     }

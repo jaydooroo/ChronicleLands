@@ -116,7 +116,11 @@ public sealed partial class World
         LeaveAlliance(n, "");
         for (int i = 0; i < N; i++) if (Owner[i] == n.Id) Owner[i] = (short)(by?.Id ?? -1);
         foreach (var w in wars.ToList()) if (w.A == n.Id || w.B == n.Id) EndWar(w, $"{NameOf(n)} 멸망");
-        foreach (var a in Armies) if (a.Nation == n.Id || a.Enemy == n.Id) a.Dead = true;
+        foreach (var a in Armies)
+        {
+            if (a.Nation == n.Id) a.Dead = true;
+            else if (a.Enemy == n.Id && !a.Dead) SendHome(a, ArmyState.Return);
+        }
         Emit(EventType.NationFell, 3, n, num: n.Founded);
         TerritoryDirty = true;
     }
@@ -126,7 +130,11 @@ public sealed partial class World
     {
         for (int i = 0; i < N; i++) if (Owner[i] == clan.Id) Owner[i] = (short)into.Id;
         foreach (var c in Cities) if (c.Nation == clan.Id) c.Nation = into.Id;
-        foreach (var a in Armies) if (a.Nation == clan.Id || a.Enemy == clan.Id) a.Dead = true;
+        foreach (var a in Armies)
+        {
+            if (a.Nation == clan.Id) a.Dead = true;
+            else if (a.Enemy == clan.Id && !a.Dead) SendHome(a, ArmyState.Return);
+        }
         foreach (var w in wars.ToList()) if (w.A == clan.Id || w.B == clan.Id) EndWar(w, "씨족 통합");
         clan.Alive = false;
         clan.FallYear = Year;

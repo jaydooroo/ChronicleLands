@@ -1,6 +1,7 @@
 using Chronicle.Sim.Chronicle;
 using Chronicle.Sim.Core;
 using Chronicle.Sim.Save;
+using Chronicle.Sim.Entities;
 
 namespace Chronicle.Sim.Tests;
 
@@ -104,7 +105,10 @@ public class InvariantTests
             foreach (var a in w.Armies.Where(a => !a.Dead))
             {
                 Assert.True(w.Nations[a.Nation].Alive, $"Army {a.Id} belongs to a fallen nation");
-                Assert.True(w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} marches in a war that has ended");
+                if (a.State is ArmyState.March or ArmyState.Siege)
+                    Assert.True(w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} marches in a war that has ended");
+                else
+                    Assert.True(w.CityById(a.Home)?.Nation == a.Nation, $"Army {a.Id} is heading to a home it does not hold");
             }
             for (int i = 0; i < World.N; i++)
             {
@@ -126,6 +130,32 @@ public class InvariantTests
         Assert.NotEmpty(w.Chapters());
         Assert.Contains(w.History, e => e.Type == EventType.EraFirst);
         foreach (var e in w.History) Assert.False(string.IsNullOrWhiteSpace(EventText.Format(e)));
+    }
+}
+
+public class ArmyTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void BeatenArmiesFallBackAndPeaceSendsArmiesHome()
+    {
+        int retreats = 0, returns = 0;
+        foreach (ulong seed in new ulong[] { 1, 2 })
+        {
+            var w = new World(Data, seed);
+            for (int t = 0; t < 400 * 12; t++)
+            {
+                w.Step();
+                foreach (var a in w.Armies)
+                {
+                    if (a.State == ArmyState.Retreat) retreats++;
+                    if (a.State == ArmyState.Return) returns++;
+                }
+            }
+        }
+        Assert.True(retreats > 0, "No beaten army ever fell back");
+        Assert.True(returns > 0, "No army ever marched home after a war");
     }
 }
 
