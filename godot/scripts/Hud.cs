@@ -41,7 +41,8 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, soundButton = null!;
+    Button tabNow = null!, tabHistory = null!, soundButton = null!, slowButton = null!;
+    Label slowLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
     Window historyWindow = null!, helpWindow = null!;
@@ -84,7 +85,7 @@ public partial class Hud : Control
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
         "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n\n" +
         "[font_size=17][b]조작[/b][/font_size]\n" +
-        "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 1/2/3/4: 속도(¼×·1×·3×·10×). ¼×로 두면 전투와 공성을 자세히 볼 수 있습니다 · Home: 전체 지도 · Esc: 선택 취소";
+        "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 전투 슬로: 확대해서 전투나 공성을 보고 있으면 저절로 아주 느려졌다가 끝나면 원래 속도로 돌아갑니다(위쪽 버튼으로 끄기) · 1/2/3/4: 속도(¼×·1×·3×·10×). ¼×로 두면 전투와 공성을 자세히 볼 수 있습니다 · Home: 전체 지도 · Esc: 선택 취소";
 
     void BuildHelpWindow()
     {
@@ -181,6 +182,9 @@ public partial class Hud : Control
         row.AddChild(MakeLabel("연대기의 대지", 20, Palette.Fg));
         row.AddChild(MakeLabel("종족 · 문명 · 과학 · 전쟁", 12, Palette.Muted));
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        slowLabel = MakeLabel("전투 중 · 느리게", 13, new Color("f0603f"));
+        slowLabel.Visible = false;
+        row.AddChild(slowLabel);
         yearLabel = MakeLabel("1년", 22, Palette.Accent);
         row.AddChild(yearLabel);
 
@@ -193,6 +197,9 @@ public partial class Hud : Control
             row.AddChild(b);
         }
         AddButton(row, "전체 지도", () => Main.ShowWholeMap());
+        slowButton = new Button { Text = "전투 슬로 켬", FocusMode = FocusModeEnum.None, TooltipText = "화면에 전투나 공성이 보이면 자동으로 아주 느려집니다." };
+        slowButton.Pressed += () => Main.ToggleBattleSlowMo();
+        row.AddChild(slowButton);
         soundButton = new Button { Text = "소리 켬", FocusMode = FocusModeEnum.None };
         soundButton.Pressed += () => Main.ToggleSound();
         row.AddChild(soundButton);
@@ -315,6 +322,11 @@ public partial class Hud : Control
         Refresh();
     }
 
+    public void ShowSlowMo(bool on)
+    {
+        if (slowLabel.Visible != on) slowLabel.Visible = on;
+    }
+
     public void SyncSpeed(float speed)
     {
         foreach (var b in speedButtons) b.SetPressedNoSignal(Mathf.IsEqualApprox((float)b.GetMeta("speed"), speed));
@@ -381,6 +393,7 @@ public partial class Hud : Control
         if (world == null) return;
         yearLabel.Text = $"{world.Year:N0}년";
         soundButton.Text = Main.SoundOn ? "소리 켬" : "소리 끔";
+        slowButton.Text = Main.BattleSlowMo ? "전투 슬로 켬" : "전투 슬로 끔";
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");

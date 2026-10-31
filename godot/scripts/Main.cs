@@ -33,6 +33,12 @@ public partial class Main : Node
     AudioFx audio = null!;
     Hud hud = null!;
     float speed = 1, speedBeforeModal = 1;
+    /// <summary>The speed the world actually runs at: eases down to <see cref="BattleSpeed"/> while fighting is on screen.</summary>
+    float effectiveSpeed = 1;
+    const float BattleSpeed = 0.12f;
+    double fightSeenUntil;
+    public bool BattleSlowMo { get; private set; } = true;
+    public bool InBattleSlowMo => BattleSlowMo && speed > BattleSpeed && Time.GetTicksMsec() / 1000.0 < fightSeenUntil;
     double accumulator, panelTimer, syncTimer;
     int lastYear, lastDecorYear;
     bool decorDirty;
@@ -218,6 +224,21 @@ public partial class Main : Node
         else SetSpeed(speedBeforeModal);
     }
 
+    public void ToggleBattleSlowMo()
+    {
+        BattleSlowMo = !BattleSlowMo;
+        hud.Refresh();
+    }
+
+    /// <summary>True when a tile is on screen and the camera is close enough to see soldiers.</summary>
+    bool WatchingFight(int x, int y)
+    {
+        if (cam.Zoom.X * MapView.TS < 8) return false; // from far away the whole map would always be slowed
+        var half = GetViewport().GetVisibleRect().Size / 2 / cam.Zoom.X;
+        var view = new Rect2(cam.GetScreenCenterPosition() - half, half * 2);
+        return view.HasPoint(new Vector2((x + 0.5f) * MapView.TS, (y + 0.5f) * MapView.TS));
+    }
+
     public void ToggleSound()
     {
         audio.SetEnabled(!audio.Enabled);
@@ -263,9 +284,12 @@ public partial class Main : Node
 
     public override void _Process(double delta)
     {
+        // Slow to a crawl while a battle or siege is on screen, then ease back up when it is over.
+        float target = InBattleSlowMo ? BattleSpeed : speed;
+        effectiveSpeed = speed <= 0 ? 0 : Mathf.Lerp(effectiveSpeed, target, 1 - Mathf.Exp(-(float)delta * (target < effectiveSpeed ? 8 : 2)));
         if (speed > 0)
         {
-            accumulator += delta * 12 * speed;
+            accumulator += delta * 12 * effectiveSpeed;
             int steps = 0;
             while (accumulator >= 1 && steps < 240)
             {
@@ -284,7 +308,8 @@ public partial class Main : Node
             decorDirty = false;
         }
 
-        units.Advance(delta * speed);
+        units.Advance(delta * effectiveSpeed);
+        hud.ShowSlowMo(InBattleSlowMo);
         battles.Advance(delta);
         syncTimer += delta;
         if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }
@@ -330,6 +355,8 @@ public partial class Main : Node
         }
         foreach (var cue in World.Cues)
         {
+            if (cue.Kind is Chronicle.Sim.Chronicle.CueKind.Battle or Chronicle.Sim.Chronicle.CueKind.Siege && WatchingFight(cue.X, cue.Y))
+                fightSeenUntil = Time.GetTicksMsec() / 1000.0 + 1.5;
             map.AddCue(cue);
             units.OnCue(cue);
             battles.OnCue(cue);
