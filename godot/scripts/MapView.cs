@@ -191,6 +191,18 @@ public partial class MapView : Node2D
         }
     }
 
+    float winter;
+
+    /// <summary>Passes the season and the rain to the ground shader.</summary>
+    public void SetSeason(float spring, float autumn, float snow, float wet)
+    {
+        groundMaterial.SetShaderParameter("spring", spring);
+        groundMaterial.SetShaderParameter("autumn", autumn);
+        groundMaterial.SetShaderParameter("snow", snow);
+        groundMaterial.SetShaderParameter("wet", wet);
+        winter = snow;
+    }
+
     public void AddRing(int x, int y, float radiusTiles, Color color) =>
         rings.Add((TileCenter(x, y), radiusTiles * TS, color, Time.GetTicksMsec() / 1000.0));
 
@@ -241,7 +253,8 @@ public partial class MapView : Node2D
         double now = Time.GetTicksMsec() / 1000.0;
         float zoom = Cam.Zoom.X, px = 1f / zoom;
         float s = TS * zoom; // screen pixels per tile
-        territoryMaterial.SetShaderParameter("fill_alpha", s >= 22 ? 0.12f : s >= 12 ? 0.2f : 0.31f);
+        // Nation colours wash over the land more lightly under snow, so it still reads as white.
+        territoryMaterial.SetShaderParameter("fill_alpha", (s >= 22 ? 0.12f : s >= 12 ? 0.2f : 0.31f) * (1 - winter * 0.6f));
 
         if (s >= 7)
         {

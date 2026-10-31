@@ -32,6 +32,9 @@ public partial class Main : Node
     LabelLayer labels = null!;
     AudioFx audio = null!;
     Music music = null!;
+    WeatherLayer weather = null!;
+    /// <summary>"봄 · 비": the season and the weather, for the top bar.</summary>
+    public string SkyLabel => $"{weather.SeasonName} · {weather.WeatherName}";
     double warMusicUntil;
     public bool MusicOn { get; private set; } = true;
     Hud hud = null!;
@@ -60,6 +63,8 @@ public partial class Main : Node
     double shakeUntil;
     /// <summary>For screenshots: smite or quake, cast on the largest capital once the world is shown.</summary>
     string? powerAtStart;
+    /// <summary>For screenshots: spring, summer-storm, autumn or winter.</summary>
+    string? skyAtStart;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -88,6 +93,9 @@ public partial class Main : Node
         map.Font = hud.UiFont;
         labels = new LabelLayer { Cam = cam, Map = map, Units = units, Font = hud.UiFont, Battles = battles };
         labelCanvas.AddChild(labels);
+        weather = new WeatherLayer();
+        labelCanvas.AddChild(weather);
+        labelCanvas.MoveChild(weather, 0); // under the labels
 
         ulong? seed = null;
         int fastForward = 0;
@@ -110,6 +118,7 @@ public partial class Main : Node
                 case "--ruin": focusRuin = true; break;
                 case "--fleet": focusFleet = true; break;
                 case "--power": powerAtStart = value; break;
+                case "--season": skyAtStart = value; break;
                 case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
                 case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
@@ -130,6 +139,9 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (skyAtStart != null)
+            weather.Force(skyAtStart switch { "winter" => 0.04, "spring" => 0.37, "autumn" => 0.8, _ => 0.6 },
+                skyAtStart switch { "winter" => WeatherLayer.Sky.Snow, "spring" => WeatherLayer.Sky.Rain, "autumn" => WeatherLayer.Sky.Leaves, _ => WeatherLayer.Sky.Storm });
         if (powerAtStart != null && World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).FirstOrDefault() is { } target
             && World.CityById(target.Capital) is { } at)
         {
@@ -445,6 +457,8 @@ public partial class Main : Node
 
         units.Advance(delta * effectiveSpeed);
         hud.ShowSlowMo(InBattleSlowMo);
+        weather.Advance(delta, speed > 0);
+        map.SetSeason(weather.Spring, weather.Autumn, weather.Snow, weather.Wet);
         UpdateMusic();
         battles.Advance(delta);
         syncTimer += delta;
