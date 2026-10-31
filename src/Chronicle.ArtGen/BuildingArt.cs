@@ -34,9 +34,12 @@ public static class BuildingArt
     static readonly Mat Brick = M("de9268", "b9633f", "8c4630", "5e2c20");
     static readonly Mat Smoke = M("d8d8d4", "b4b4b0", "8e8e8a", "6a6a66");
     static readonly Mat MagicLeaves = M("a8f2d0", "5cc49a", "3a8a6c", "24544a");
+    static readonly Mat Clay = M("d9875a", "b8623f", "8c4530", "5e2c20");     // terracotta tiles
+    static readonly Mat Slate = M("8e9aa6", "6c7884", "4f5a66", "343d47");    // slate roofs and spires
+    static readonly Mat Thatch = M("e3c37a", "c4a05a", "967540", "65502c");   // straw and reed
 
     // Swapped while painting a later era: humans build in brick, sylvan canopies take on a magical hue.
-    static Mat houseWall = Plaster, canopy = Leaves;
+    static Mat houseWall = Plaster, houseRoof = Clay, canopy = Leaves;
     static readonly Rgba Outline = Rgba.Hex("1a1612");
 
     sealed class Painter(int w = W, int h = H)
@@ -227,6 +230,7 @@ public static class BuildingArt
     {
         var p = new Painter();
         houseWall = late ? Brick : Plaster;
+        houseRoof = late ? Slate : Clay;
         canopy = late ? MagicLeaves : Leaves;
         switch (race)
         {
@@ -236,7 +240,11 @@ public static class BuildingArt
             default: Human(p, tier); break;
         }
         if (late) LateTouches(p, race, tier);
+        // Every settlement flies its nation's flag (the capitals' own flags already do).
+        if (tier < 3 && race != "stonekin") p.Flag(race == "sylvan" ? 3 : 37, 20, 15, 4);
+        if (tier < 3 && race == "stonekin") p.Flag(36, 17, 18, 4);
         houseWall = Plaster;
+        houseRoof = Clay;
         canopy = Leaves;
         return p.Finish();
     }
@@ -360,7 +368,7 @@ public static class BuildingArt
         "sylvan" => (Planks, Leaves, Bark),
         "stonekin" => (Granite, Rock, Gold),
         "tusk" => (Hide, Hide, Timber),
-        _ => (Plaster, Cloth, Timber),
+        _ => (Plaster, Clay, Timber),
     };
 
     /// <summary>A strategic building in the race's style. Ground is row 22.</summary>
@@ -402,7 +410,7 @@ public static class BuildingArt
             case "barracks":
                 if (race == "tusk")
                 {
-                    p.Peak(12, 5, 10, 18, Cloth, stripes: true);
+                    p.Peak(12, 5, 10, 18, Hide, stripes: true);
                     p.Door(10, 17, 4, 6, Dark);
                     foreach (int s in new[] { -1, 1 }) for (int k = 0; k < 7; k++) p.Dot(12 + s * (6 + k / 3), 22 - k, Bone, s < 0 ? 0 : 2);
                 }
@@ -410,7 +418,7 @@ public static class BuildingArt
                 {
                     p.Box(2, 13, 20, 10, wall);
                     for (int y = 13; y <= 22; y++) { p.Dot(2, y, trim, 1); p.Dot(21, y, trim, 2); }
-                    p.Roof(1, 8, 22, 5, roof == Leaves ? Leaves : Cloth);
+                    p.Roof(1, 8, 22, 5, roof);
                     p.Door(10, 17, 4, 6, Dark);
                     p.Window(5, 15, 2, 2); p.Window(17, 15, 2, 2);
                 }
@@ -424,7 +432,7 @@ public static class BuildingArt
                 p.Masonry(15, 4, 3, 10, race == "stonekin" ? Granite : Stone, 1);
                 p.Dot(16, 3, Glow, 0); p.Dot(15, 2, Glow, 1); p.Dot(17, 1, Glow, 2);
                 p.Box(4, 13, 14, 10, wall);
-                p.Roof(3, 9, 16, 4, roof == Cloth ? Cloth : roof);
+                p.Roof(3, 9, 16, 4, roof);
                 p.Door(6, 17, 4, 6, Glow);
                 // The anvil outside, with sparks.
                 p.Box(19, 19, 4, 2, Granite, 1);
@@ -451,7 +459,7 @@ public static class BuildingArt
                 {
                     var m = race == "stonekin" ? Granite : Stone;
                     p.Masonry(3, 11, 18, 12, m);
-                    p.Peak(12, 3, 10, 8, race == "stonekin" ? Gold : Cloth);
+                    p.Peak(12, 3, 10, 8, race == "stonekin" ? Gold : Slate);
                     for (int x = 5; x < 20; x += 4) p.Window(x, 14, 2, 3);
                     p.Door(10, 18, 4, 5, Dark);
                 }
@@ -474,7 +482,7 @@ public static class BuildingArt
                 for (int x = 0; x < 24; x++) { p.Dot(x, 19, Planks, x % 3 == 0 ? 2 : 0); p.Dot(x, 20, Planks, 3); }
                 for (int x = 2; x < 24; x += 5) p.Line(x, 21, x, 23, Timber, 2);
                 p.Box(1, 12, 9, 7, wall);
-                p.Roof(0, 8, 11, 4, roof == Cloth ? Cloth : roof);
+                p.Roof(0, 8, 11, 4, roof);
                 p.Door(4, 14, 3, 5, Dark);
                 for (int r = 0; r < 3; r++) for (int x = 12 + r; x <= 22 - r; x++) p.Dot(x, 15 + r, Planks, r == 2 ? 3 : 1); // the moored boat
                 p.Line(17, 8, 17, 15, Timber, 1);
@@ -571,19 +579,19 @@ public static class BuildingArt
                 p.Masonry(8, 2, 2, 4, Stone, 1);
                 p.Box(3, 7, 8, 6, Plaster);
                 for (int y = 7; y <= 12; y++) { p.Dot(3, y, Timber, 1); p.Dot(10, y, Timber, 2); }
-                p.Roof(1, 3, 12, 4, Cloth);
+                p.Roof(1, 3, 12, 4, Clay);
                 p.Door(4, 9, 2, 4, Dark, false);
                 p.Window(7, 8, 2, 2);
                 break;
             case ("human", 1):
                 p.Box(2, 7, 10, 6, Timber);
                 for (int x = 3; x < 11; x += 2) p.Dot(x, 8, Timber, 2);
-                p.Roof(1, 4, 12, 3, Cloth);
+                p.Roof(1, 4, 12, 3, Thatch);
                 p.Door(5, 9, 3, 4, Dark);
                 break;
             case ("human", _):
                 p.Box(4, 5, 6, 8, Plaster);
-                p.Peak(7, 1, 4, 4, Cloth);
+                p.Peak(7, 1, 4, 4, Slate);
                 p.Window(5, 6, 1, 2);
                 p.Door(7, 10, 2, 3, Dark, false);
                 break;
@@ -595,7 +603,7 @@ public static class BuildingArt
                 break;
             case ("sylvan", 1):
                 p.Box(4, 8, 7, 5, Planks, 1);
-                p.Peak(7, 3, 4, 5, Cloth);
+                p.Peak(7, 3, 4, 5, Thatch);
                 p.Door(7, 10, 1, 3, Glow, false);
                 break;
             case ("sylvan", _):
@@ -630,7 +638,7 @@ public static class BuildingArt
             case ("tusk", _):
                 p.Line(5, 0, 7, 2, Timber, 1);
                 p.Line(9, 0, 7, 2, Timber, 2);
-                p.Peak(7, 2, 6, 11, variant == 0 ? Cloth : Hide, stripes: true);
+                p.Peak(7, 2, 6, 11, variant == 0 ? Thatch : Hide, stripes: true);
                 for (int r = 0; r < 4; r++)
                     for (int x = 7 - r / 2; x <= 7 + r / 2; x++) p.Dot(x, 9 + r, Dark, 2 + r % 2);
                 break;
@@ -652,7 +660,7 @@ public static class BuildingArt
         for (int xx = x; xx < x + w; xx++) p.Dot(xx, wallTop, Timber, 2);
         int mid = wallTop + h / 2;
         for (int xx = x; xx < x + w; xx++) p.Dot(xx, mid, Timber, 2);
-        p.Roof(x - 2, wallTop - roofH, w + 4, roofH, Cloth);
+        p.Roof(x - 2, wallTop - roofH, w + 4, roofH, houseRoof);
         p.Door(x + 2, ground - 4, 3, 5, Dark);
         for (int wx = x + 7; wx + 2 < x + w - 1; wx += 5) p.Window(wx, mid - 3, 2, 2);
     }
@@ -671,7 +679,7 @@ public static class BuildingArt
                 break;
             case 2:
                 p.Masonry(16, 9, 9, 26, Stone);
-                p.Peak(20, 0, 5, 10, Cloth);
+                p.Peak(20, 0, 5, 10, Slate);
                 p.Door(18, 12, 3, 4, Glow);
                 Cottage(p, 2, 13, 24, 8, true);
                 Cottage(p, 26, 12, 23, 8, false);
@@ -688,7 +696,7 @@ public static class BuildingArt
                 foreach (int tx in new[] { 2, 29 })
                 {
                     p.Masonry(tx, 12, 9, 23, Stone);
-                    p.Peak(tx + 4, 3, 5, 9, Cloth);
+                    p.Peak(tx + 4, 3, 5, 9, Slate);
                     p.Window(tx + 3, 16, 2, 3);
                 }
                 p.Door(17, 26, 6, 9, Dark);
@@ -721,7 +729,7 @@ public static class BuildingArt
     static void Pod(Painter p, int cx, int baseY, int half)
     {
         p.Box(cx - half, baseY - 4, half * 2 + 1, 4, Planks, 1);
-        p.Peak(cx, baseY - 4 - half - 1, half + 1, half + 1, Cloth);
+        p.Peak(cx, baseY - 4 - half - 1, half + 1, half + 1, Thatch);
         p.Door(cx, baseY - 3, 1, 3, Glow, false);
     }
 
@@ -865,13 +873,13 @@ public static class BuildingArt
         switch (tier)
         {
             case 0:
-                Tent(p, 20, 9, 16, Cloth);
+                Tent(p, 20, 9, 16, Hide);
                 Tusks(p, 20, 11, 34, 7);
                 break;
             case 1:
                 Totem(p, 4, 18);
                 Tent(p, 14, 8, 15, Hide);
-                Tent(p, 27, 9, 18, Cloth);
+                Tent(p, 27, 9, 18, Thatch);
                 break;
             case 2:
                 p.Palisade(1, 7, 34, 9);
@@ -886,7 +894,7 @@ public static class BuildingArt
             default:
                 p.Palisade(0, 8, 34, 11);
                 p.Palisade(31, 39, 34, 11);
-                Tent(p, 20, 15, 28, Cloth);
+                Tent(p, 20, 15, 28, Hide);
                 Tusks(p, 20, 6, 34, 13);
                 Totem(p, 9, 16);
                 Totem(p, 29, 16);

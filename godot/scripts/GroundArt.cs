@@ -25,7 +25,7 @@ public sealed class GroundArt
     readonly World w;
     readonly byte[] used = new byte[World.N];
 
-    static readonly Color TreeDark = new("2f5a28"), TreeMid = new("3f7a34"), TreeLight = new("5b9a42"), Trunk = new("5a3a22");
+    static readonly Color TreeDark = new("2b4a30"), TreeMid = new("3d6a44"), TreeLight = new("5b8a58"), Trunk = new("5a3a22");
     static readonly Color Soil = new("7a5a36"), Wheat = new("c2b04e"), Greens = new("7aa83a"), Road = new("8a6a44");
     static readonly Color Foam = new("cfe3ea"), Rock = new("6e665c"), RockLight = new("a39a8c"), SnowCap = new("eeeeea");
 
@@ -117,13 +117,14 @@ public sealed class GroundArt
         switch (t)
         {
             case Terrain.Grass:
-                for (int k = 0; k < 4; k++)
+                // A few soft tufts, not a carpet of them: open grass reads calmer.
+                for (int k = 0; k < 2; k++)
                 {
                     int x = ox + (int)(Rand(tx, ty, 10 + k) * 7), y = oy + 1 + (int)(Rand(tx, ty, 20 + k) * 6);
-                    Put(x, y, b.Darkened(0.22f));
-                    Put(x, y - 1, b.Lightened(0.12f));
+                    Put(x, y, b.Darkened(0.14f));
+                    Put(x, y - 1, b.Lightened(0.08f));
                 }
-                if (Rand(tx, ty, 30) < 0.1f)
+                if (Rand(tx, ty, 30) < 0.05f)
                     Put(ox + 1 + (int)(Rand(tx, ty, 31) * 6), oy + 1 + (int)(Rand(tx, ty, 32) * 6), Rand(tx, ty, 33) < 0.5f ? new Color("e8d36a") : new Color("e7a0c0"));
                 break;
             case Terrain.Sand:
@@ -225,6 +226,7 @@ public sealed class GroundArt
                 for (int dx = -1; dx <= 1; dx++)
                     if (World.InBounds(r.X + dx, r.Y + dy)) used[World.Idx(r.X + dx, r.Y + dy)] = 1; // nobody farms the ashes
 
+        roadTiles.Clear();
         foreach (var c in w.Cities)
         {
             var near = w.Cities.Where(o => o != c && o.Nation == c.Nation)
@@ -233,35 +235,67 @@ public sealed class GroundArt
             foreach (var (o, _) in near) DrawRoad(c.X, c.Y, o.X, o.Y);
         }
 
+        // Villages grow like real ones: a little square with a well beside the town, houses strung along the roads
+        // and gathered near the centre, then fields of every size, fenced, beyond them.
         foreach (var c in w.Cities)
         {
             var n = w.Nations[c.Nation];
             int houses = Mathf.Clamp((int)(c.Pop / 28), 1, 16);
             int fields = Mathf.Clamp((int)(c.Pop / 40), 0, 10);
-            foreach (var (dx, dy) in Ring)
+            bool Free(int x, int y)
             {
-                if (houses <= 0 && fields <= 0) break;
-                int x = c.X + dx, y = c.Y + dy;
-                if (!World.InBounds(x, y)) continue;
+                if (!World.InBounds(x, y)) return false;
                 int i = World.Idx(x, y);
                 var t = (Terrain)w.Terr[i];
-                if (used[i] != 0 || w.Owner[i] != n.Id || t <= Terrain.Shallow || t is Terrain.Mountain or Terrain.Snow) continue;
-                if (houses > 0)
-                {
-                    used[i] = 1;
-                    Houses.Add(new HouseSpot(x + 0.3f + Rand(x, y, 200) * 0.15f, y + 0.7f, n.Race, n.Id, (int)(Hash(x, y, 202) % 3)));
-                    if (houses > 1) Houses.Add(new HouseSpot(x + 0.72f, y + 1.05f - Rand(x, y, 201) * 0.3f, n.Race, n.Id, (int)(Hash(x, y, 203) % 3)));
-                    houses -= 2;
-                }
-                else if (fields > 0 && t is Terrain.Grass or Terrain.Sand or Terrain.Desert or Terrain.Tundra)
-                {
-                    used[i] = 1;
-                    DrawField(x, y);
-                    fields--;
-                }
+                return used[i] == 0 && w.Owner[i] == n.Id && t > Terrain.Shallow && t is not (Terrain.Mountain or Terrain.Snow);
+            }
+
+            if (c.Pop >= 60)
+                foreach (var (dx, dy) in new[] { (0, 1), (1, 0), (-1, 0), (0, -1) })
+                    if (Free(c.X + dx, c.Y + dy)) { DrawSquare(c.X + dx, c.Y + dy); used[World.Idx(c.X + dx, c.Y + dy)] = 1; break; }
+
+            // Nearest first, but a tile on a road counts as two steps closer.
+            var order = Ring.Select(o => (o, score: o.dx * o.dx + o.dy * o.dy - (roadTiles.Contains(World.InBounds(c.X + o.dx, c.Y + o.dy) ? World.Idx(c.X + o.dx, c.Y + o.dy) : -1) ? 4 : 0) + Rand(c.X + o.dx, c.Y + o.dy, 205) * 1.5f))
+                .OrderBy(o => o.score).Select(o => o.o);
+            foreach (var (dx, dy) in order)
+            {
+                if (houses <= 0) break;
+                int x = c.X + dx, y = c.Y + dy;
+                if (!Free(x, y)) continue;
+                used[World.Idx(x, y)] = 1;
+                // One to three houses to a tile, wherever they fit, never in a grid.
+                int here = Math.Min(houses, 1 + (int)(Rand(x, y, 206) * 2.6f));
+                for (int k = 0; k < here; k++)
+                    Houses.Add(new HouseSpot(x + 0.18f + Rand(x, y, 210 + k) * 0.64f, y + 0.5f + Rand(x, y, 220 + k) * 0.55f, n.Race, n.Id, (int)(Hash(x, y, 230 + k) % 3)));
+                houses -= here;
+            }
+            foreach (var (dx, dy) in Ring)
+            {
+                if (fields <= 0) break;
+                int x = c.X + dx, y = c.Y + dy;
+                if (!Free(x, y) || (Terrain)w.Terr[World.Idx(x, y)] is not (Terrain.Grass or Terrain.Sand or Terrain.Desert or Terrain.Tundra)) continue;
+                used[World.Idx(x, y)] = 1;
+                DrawField(x, y);
+                fields--;
             }
         }
         Houses.Sort((a, b) => a.Y.CompareTo(b.Y));
+    }
+
+    readonly HashSet<int> roadTiles = [];
+
+    /// <summary>A small packed-earth square with a stone well in the middle.</summary>
+    void DrawSquare(int tx, int ty)
+    {
+        int ox = tx * P, oy = ty * P;
+        var ground = Road.Lightened(0.25f);
+        for (int py = 1; py < P - 1; py++)
+            for (int px = 1; px < P - 1; px++)
+                if ((px - 3.5f) * (px - 3.5f) + (py - 3.5f) * (py - 3.5f) <= 9.5f) PutDecor(ox + px, oy + py, ground with { A = 0.9f });
+        var stone = new Color("8e8a80");
+        foreach (var (px, py) in new[] { (3, 2), (4, 2), (2, 3), (5, 3), (2, 4), (5, 4), (3, 5), (4, 5) }) PutDecor(ox + px, oy + py, stone);
+        foreach (var (px, py) in new[] { (3, 3), (4, 3), (3, 4), (4, 4) }) PutDecor(ox + px, oy + py, new Color("2b3a44"));
+        PutDecor(ox + 3, oy + 1, new Color("5a3a22")); PutDecor(ox + 4, oy + 1, new Color("5a3a22")); // the winch
     }
 
     void DrawRoad(int x0, int y0, int x1, int y1)
@@ -272,6 +306,7 @@ public sealed class GroundArt
         while (true)
         {
             int tile = World.Idx(Math.Clamp(ax / P, 0, World.W - 1), Math.Clamp(ay / P, 0, World.H - 1));
+            roadTiles.Add(tile);
             if (w.Terr[tile] > (byte)Terrain.Shallow)
             {
                 PutDecor(ax, ay, col);
@@ -285,16 +320,48 @@ public sealed class GroundArt
         }
     }
 
+    /// <summary>
+    /// A field of its own size within the tile: wheat or greens in rows, a vegetable patch or a small orchard,
+    /// most of them fenced with a gap for the gate.
+    /// </summary>
     void DrawField(int tx, int ty)
     {
-        var crop = Rand(tx, ty, 210) < 0.5f ? Wheat : Greens;
+        int ox = tx * P, oy = ty * P;
+        int x0 = (int)(Rand(tx, ty, 212) * 2), y0 = (int)(Rand(tx, ty, 213) * 2);
+        int x1 = P - 1 - (int)(Rand(tx, ty, 214) * 2), y1 = P - 1 - (int)(Rand(tx, ty, 215) * 2);
+        float kind = Rand(tx, ty, 210);
         bool rowsAcross = Rand(tx, ty, 211) < 0.5f;
-        for (int py = 1; py < P - 1; py++)
-            for (int px = 1; px < P - 1; px++)
+        for (int py = y0 + 1; py < y1; py++)
+            for (int px = x0 + 1; px < x1; px++)
             {
-                bool cropLine = (rowsAcross ? py : px) % 2 == 1;
-                PutDecor(tx * P + px, ty * P + py, cropLine ? crop : Soil);
+                Color c;
+                if (kind < 0.45f) c = (rowsAcross ? py : px) % 2 == 1 ? Wheat : Soil;                                    // wheat
+                else if (kind < 0.7f) c = (rowsAcross ? py : px) % 2 == 1 ? Greens : Soil;                               // greens
+                else if (kind < 0.85f) c = Rand(ox + px, oy + py, 216) < 0.35f ? new Color("c9503a") : Rand(ox + px, oy + py, 217) < 0.5f ? Greens : Soil; // vegetables
+                else c = Soil.Lerp(Greens, 0.6f);                                                                        // orchard grass
+                PutDecor(ox + px, oy + py, c);
             }
+        if (kind >= 0.85f)
+            for (int k = 0; k < 3; k++)
+            {
+                int px = ox + x0 + 2 + k * 2, py = oy + y0 + 2 + (k % 2) * 2;
+                PutDecor(px, py, TreeMid); PutDecor(px + 1, py, TreeLight); PutDecor(px, py - 1, TreeLight); PutDecor(px, py + 1, Trunk);
+            }
+        if (Rand(tx, ty, 218) < 0.7f)
+        {
+            var fence = new Color("7a5a3a");
+            int gate = (int)(Rand(tx, ty, 219) * 4);
+            for (int px = x0; px <= x1; px++)
+            {
+                if (!(gate == 0 && px == (x0 + x1) / 2)) PutDecor(ox + px, oy + y0, fence);
+                if (!(gate == 1 && px == (x0 + x1) / 2)) PutDecor(ox + px, oy + y1, fence);
+            }
+            for (int py = y0; py <= y1; py++)
+            {
+                if (!(gate == 2 && py == (y0 + y1) / 2)) PutDecor(ox + x0, oy + py, fence);
+                if (!(gate == 3 && py == (y0 + y1) / 2)) PutDecor(ox + x1, oy + py, fence);
+            }
+        }
     }
 }
 

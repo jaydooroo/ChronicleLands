@@ -28,12 +28,12 @@
     { "name": "제국", "aggr": 0.25, "martial": 0.15, "coh": 0.05 }
   ],
   "terrain": [
-    { "key": "deep", "name": "깊은 바다", "color": [27, 55, 80], "fert": 0 },
-    { "key": "shallow", "name": "얕은 바다", "color": [44, 86, 112], "fert": 0 },
+    { "key": "deep", "name": "깊은 바다", "color": [36, 58, 76], "fert": 0 },
+    { "key": "shallow", "name": "얕은 바다", "color": [60, 92, 110], "fert": 0 },
     { "key": "sand", "name": "해안", "color": [201, 186, 140], "fert": 0.35 },
-    { "key": "grass", "name": "초원", "color": [118, 150, 80], "fert": 1 },
-    { "key": "forest", "name": "숲", "color": [70, 104, 56], "fert": 0.65 },
-    { "key": "hills", "name": "구릉", "color": [142, 136, 92], "fert": 0.55 },
+    { "key": "grass", "name": "초원", "color": [128, 150, 98], "fert": 1 },
+    { "key": "forest", "name": "숲", "color": [62, 94, 64], "fert": 0.65 },
+    { "key": "hills", "name": "구릉", "color": [142, 138, 104], "fert": 0.55 },
     { "key": "mountain", "name": "산", "color": [122, 113, 102], "fert": 0.15 },
     { "key": "snow", "name": "설산", "color": [226, 224, 218], "fert": 0 },
     { "key": "desert", "name": "사막", "color": [208, 176, 108], "fert": 0.2 },

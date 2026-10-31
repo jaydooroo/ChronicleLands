@@ -253,8 +253,9 @@ public partial class MapView : Node2D
         double now = Time.GetTicksMsec() / 1000.0;
         float zoom = Cam.Zoom.X, px = 1f / zoom;
         float s = TS * zoom; // screen pixels per tile
-        // Nation colours wash over the land more lightly under snow, so it still reads as white.
-        territoryMaterial.SetShaderParameter("fill_alpha", (s >= 22 ? 0.12f : s >= 12 ? 0.2f : 0.31f) * (1 - winter * 0.6f));
+        // A political map from afar; up close the land shows through and borders and flags carry the colours.
+        // Under snow the wash is lighter still, so the snow still reads as white.
+        territoryMaterial.SetShaderParameter("fill_alpha", (s >= 22 ? 0.03f : s >= 12 ? 0.07f : s >= 7 ? 0.17f : 0.3f) * (1 - winter * 0.6f));
 
         if (s >= 7)
         {
