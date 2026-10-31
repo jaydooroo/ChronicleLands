@@ -29,18 +29,22 @@ public enum Role { Villager, Soldier, General }
 /// Repainting those PNGs, keeping the grid, changes the game's art without touching code.
 /// People sheet: one row per race and role, columns walk0–walk3, wind-up, strike.
 /// Buildings, houses, structures, ruins, ships and carts use the hand-drawn "_hd" sheets when they are there
-/// (packed by src/Chronicle.ArtGen/import_redraw.py), and the generated ones otherwise.
+/// (packed by src/Chronicle.ArtGen/import_redraw.py), and the generated ones otherwise. So do people, row by row:
+/// a row the HD sheet leaves empty (later-era soldiers, for now) keeps its generated figure.
 /// </summary>
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3, Races = 4;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
     const float HdDensity = 3;
     static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!;
     static Sheet buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
+    static Sheet? peopleHd;
+    /// <summary>Rows of the people sheet that have hand-drawn figures.</summary>
+    static readonly HashSet<int> hdPeopleRows = [];
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame, int tier), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
@@ -52,6 +56,14 @@ public static class Sprites
         if (people != null) return;
         people = Load("people");
         peopleCloth = Load("people_cloth");
+        if (Exists("people_hd"))
+        {
+            peopleHd = new Sheet(Load("people_hd"), Load("people_hd_cloth"), WalkFrames + 2, Races * Tiers * Roles, HdDensity);
+            var img = peopleHd.Body.GetImage();
+            int rowH = img.GetHeight() / peopleHd.Rows;
+            for (int r = 0; r < peopleHd.Rows; r++)
+                if (!img.GetRegion(new Rect2I(0, r * rowH, img.GetWidth(), rowH)).IsInvisible()) hdPeopleRows.Add(r);
+        }
         buildings = LoadSheet("buildings", 8, 4);
         houses = LoadSheet("houses", 3, 4);
         structures = LoadSheet("structures", 7, 4);
@@ -102,8 +114,12 @@ public static class Sprites
         frame = Math.Clamp(frame, 0, 5);
         tier = Math.Clamp(tier, 0, Tiers - 1);
         if (!personCache.TryGetValue((race, role, frame, tier), out var s))
-            personCache[(race, role, frame, tier)] = s = new SpritePair(people, peopleCloth,
-                new Rect2(frame * PersonW, ((race * Tiers + tier) * Roles + (int)role) * PersonH, PersonW, PersonH));
+        {
+            int row = (race * Tiers + tier) * Roles + (int)role;
+            personCache[(race, role, frame, tier)] = s = peopleHd != null && hdPeopleRows.Contains(row)
+                ? peopleHd.Cell(frame, row)
+                : new SpritePair(people, peopleCloth, new Rect2(frame * PersonW, row * PersonH, PersonW, PersonH));
+        }
         return s;
     }
 

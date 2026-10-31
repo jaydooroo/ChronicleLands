@@ -33,25 +33,27 @@ CLOTH_HUES = {
     'tusk': [(350, 360, 0.5, 0.3), (0, 12, 0.5, 0.3),           # red banners
              (12, 32, 0.9, 0.55)],                              # pure orange flags, not the duller tents and wood
 }
+# People wear more of it: the sylvans' green hoods and tunics too, which on buildings would catch the leaves.
+PEOPLE_HUES = {**CLOTH_HUES, 'sylvan': CLOTH_HUES['sylvan'] + [(62, 110, 0.3, 0.25)]}
 
 
-def is_cloth(race, r, g, b):
+def is_cloth(ranges, r, g, b):
     h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
     deg = h * 360
-    return any(lo <= deg <= hi and s >= ms and v >= mv for lo, hi, ms, mv in CLOTH_HUES[race])
+    return any(lo <= deg <= hi and s >= ms and v >= mv for lo, hi, ms, mv in ranges)
 
 
-def split(race, im, cloth):
+def split(race, im, hues):
     """The body without the nation colour, and the cloth as grey (its brightness)."""
     body = im.copy()
     grey = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    if not cloth:
+    if not hues:
         return body, grey
     bp, gp = body.load(), grey.load()
     for y in range(im.height):
         for x in range(im.width):
             r, g, b, a = bp[x, y]
-            if a and is_cloth(race, r, g, b):
+            if a and is_cloth(hues[race], r, g, b):
                 v = min(255, int(max(r, g, b) * 1.15))
                 gp[x, y] = (v, v, v, a)
                 bp[x, y] = (0, 0, 0, 0)
@@ -72,7 +74,8 @@ def resize(im, size):
 class Sheet:
     """An old sheet and the HD sheet that replaces it, cell for cell."""
 
-    def __init__(self, name, cols, rows, cw, ch, cloth=True):
+    def __init__(self, name, cols, rows, cw, ch, cloth=CLOTH_HUES):
+        """cloth: the nation-colour hues to cut out per race, or None for art without any."""
         self.name, self.cols, self.rows, self.cw, self.ch, self.cloth = name, cols, rows, cw, ch, cloth
         self.old = Image.open(os.path.join(ART, name + '.png')).convert('RGBA')
         self.old_cloth = Image.open(os.path.join(ART, name + '_cloth.png')).convert('RGBA')
@@ -94,6 +97,33 @@ class Sheet:
         left = ((old[0] + old[2]) / 2 - self.cw / 2) * DENSITY - w / 2   # from the cell's centre line
         up = (self.ch - old[3]) * DENSITY                                  # from the cell's bottom
         self.items.append((col, row, resize(body, (w, h)), resize(grey, (w, h)), left, up))
+
+    def put_row(self, row, race, files):
+        """
+        Places an animation row, one file per column. The frames share one scale and stay where they are relative to
+        each other, matched to the old row as a whole, so a figure doesn't jitter from frame to frame.
+        """
+        ims = [Image.open(os.path.join(SRC, f)).convert('RGBA') for f in files]
+        union = content_box(*ims)
+        ims = [im.crop(union) for im in ims]
+        frames = len(files)
+        # The old row's content box within one cell: the union over its frames.
+        ox0, oy0, ox1, oy1 = self.cw, self.ch, 0, 0
+        for c in range(frames):
+            b = content_box(*[im.crop((c * self.cw, row * self.ch, (c + 1) * self.cw, (row + 1) * self.ch))
+                              for im in (self.old, self.old_cloth)])
+            if b:
+                ox0, oy0, ox1, oy1 = min(ox0, b[0]), min(oy0, b[1]), max(ox1, b[2]), max(oy1, b[3])
+        if ox1 <= ox0:
+            ox0, oy0, ox1, oy1 = 0, 0, self.cw, self.ch
+        uw, uh = ims[0].size
+        scale = math.sqrt((ox1 - ox0) * (oy1 - oy0) / (uw * uh)) * DENSITY * GROW
+        w, h = max(1, round(uw * scale)), max(1, round(uh * scale))
+        left = ((ox0 + ox1) / 2 - self.cw / 2) * DENSITY - w / 2
+        up = (self.ch - oy1) * DENSITY
+        for c, im in enumerate(ims):
+            body, grey = split(race, im, self.cloth)
+            self.items.append((c, row, resize(body, (w, h)), resize(grey, (w, h)), left, up))
 
     def pack(self):
         """Cells as small as the old ones scaled up, grown where the new art needs more room."""
@@ -137,7 +167,7 @@ def main():
             h.put(v, r, race, f'settlement-props/{race}-house-{name}.png')
     sheets['houses'] = h
 
-    ru = Sheet('ruins', 1, 4, 32, 20, cloth=False)
+    ru = Sheet('ruins', 1, 4, 32, 20, cloth=None)
     for r, race in enumerate(RACES):
         ru.put(0, r, race, f'settlement-props/{race}-ruin.png')
     sheets['ruins'] = ru
@@ -153,6 +183,19 @@ def main():
     for r, race in enumerate(RACES):
         ca.put(0, r, race, f'settlement-props/{race}-cart.png', old_row=0)
     sheets['cart'] = ca
+
+    # People: rows are race × gear tier × role, columns walk0–3, wind-up, strike. The drawn soldiers and generals wear
+    # about the second tier's kit, so they serve the first two tiers; later tiers are left empty and the game keeps
+    # drawing its generated figures for them. Villagers look the same in every era.
+    frames = ['walk0', 'walk1', 'walk2', 'walk3', 'windup', 'strike']
+    pe = Sheet('people', 6, 48, 14, 15, cloth=PEOPLE_HUES)
+    for r, race in enumerate(RACES):
+        for tier in range(4):
+            for k, role in enumerate(['villager', 'soldier', 'general']):
+                if role != 'villager' and tier > 1:
+                    continue
+                pe.put_row((r * 4 + tier) * 3 + k, race, [f'{race}/{race}-{role}-{f}.png' for f in frames])
+    sheets['people'] = pe
 
     atlas_path = os.path.join(ART, 'atlas.json')
     atlas = json.load(open(atlas_path, encoding='utf-8'))

@@ -234,6 +234,15 @@
         30
       ],
       "density": 3
+    },
+    "people": {
+      "file": "people_hd.png",
+      "cloth": "people_hd_cloth.png",
+      "cell": [
+        50,
+        57
+      ],
+      "density": 3
     }
   }
 }
