@@ -386,6 +386,37 @@ public class TechnologyTests
     }
 }
 
+public class NewPowerTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void WarPowersWorkAndReplayExactly()
+    {
+        var w = new World(Data, 9);
+        w.AdvanceYears(150);
+        var big = w.Nations.Where(n => n.Alive).OrderByDescending(n => n.NCity).First();
+        var capital = w.CityById(big.Capital)!;
+        var outlying = w.Cities.Where(c => c.Nation == big.Id && c.Id != big.Capital).OrderByDescending(c => (c.X - capital.X) * (c.X - capital.X) + (c.Y - capital.Y) * (c.Y - capital.Y)).First();
+        int nations = w.Nations.Count;
+
+        Assert.True(w.Apply(GodPower.Quake, capital.X, capital.Y).Ok);
+        Assert.DoesNotContain(capital.Structures, s => s.Kind == StructureKind.Walls);
+        Assert.True(w.Apply(GodPower.Summon, capital.X, capital.Y).Ok);
+        Assert.True(w.Apply(GodPower.Smite, capital.X, capital.Y).Ok);
+        Assert.True(w.Apply(GodPower.Revolt, outlying.X, outlying.Y).Ok);
+        Assert.Equal(nations + 1, w.Nations.Count);
+        Assert.True(w.AtWar(big.Id, w.Nations[^1].Id), "The rebels did not go to war for their independence");
+        w.AdvanceYears(1);
+        var army = w.Armies.FirstOrDefault(a => !a.Dead && a.General < 0);
+        if (army != null) Assert.True(w.Apply(GodPower.Hero, army.X, army.Y).Ok);
+        w.AdvanceYears(20);
+
+        var replayed = World.Replay(Data, 9, w.CommandLog, w.Tick);
+        Assert.Equal(w.StateHash(), replayed.StateHash());
+    }
+}
+
 public class RuinTests
 {
     static readonly GameData Data = GameData.LoadDefault();

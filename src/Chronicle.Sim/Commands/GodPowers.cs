@@ -4,7 +4,7 @@ using Chronicle.Sim.Entities;
 
 namespace Chronicle.Sim;
 
-public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe, War, Truce, Ally, BreakAlliance, RaiseLand, LowerLand, PlantForest }
+public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe, War, Truce, Ally, BreakAlliance, RaiseLand, LowerLand, PlantForest, Summon, Hero, Smite, Revolt, Quake }
 
 /// <summary>
 /// A player intervention, stamped with the tick it happened after. A seed plus these replays a world exactly.
@@ -207,6 +207,103 @@ public sealed partial class World
                 if (target == null) FoundAlliance(a, b, true);
                 else if (target == AllianceOf(b)) JoinAlliance(a, target, true);
                 else JoinAlliance(b, target, true);
+                return new(true, "");
+            }
+            case GodPower.Summon:
+            {
+                // A nation at war gets a fresh army at the city clicked; at peace, that city's walls are fully manned.
+                if (owner == null) return new(false, "국가의 영토를 클릭하세요.");
+                var c = Cities.Where(c => c.Nation == owner.Id).OrderBy(c => (c.X - x) * (c.X - x) + (c.Y - y) * (c.Y - y)).FirstOrDefault();
+                if (c == null) return new(false, "이 나라에는 도시가 없습니다.");
+                var war = wars.FirstOrDefault(w => w.A == owner.Id || w.B == owner.Id);
+                if (war == null)
+                {
+                    c.Garrison = Math.Max(c.Garrison, GarrisonCap(c) * 1.5);
+                    Emit(EventType.GodArmy, 1, owner, city: c.Name);
+                    return new(true, "");
+                }
+                int enemy = war.A == owner.Id ? war.B : war.A;
+                double str = Math.Max(40, c.Pop * 0.3) * Data.Eras[owner.Era].Mil * (1 + Tech(owner, "hp"));
+                var army = NewArmy(owner, enemy, c, str, ArmyState.March, -1);
+                if (!(owner.Id == war.A ? OrderAttack(army) : OrderDefend(army)))
+                {
+                    foreach (var s in army.Soldiers) s.Dead = true;
+                    Soldiers.RemoveAll(s => s.Dead);
+                    return new(false, "이 도시에서는 적에게 갈 길이 없습니다.");
+                }
+                Armies.Add(army);
+                Emit(EventType.GodArmy, 1, owner, city: c.Name, war: war.Name, flag: true);
+                return new(true, "");
+            }
+            case GodPower.Hero:
+            {
+                // A famed general takes command of the nearest army without one, and every soldier in it fights on harder.
+                if (owner == null) return new(false, "국가의 영토를 클릭하세요.");
+                var army = Armies.Where(a => !a.Dead && a.Nation == owner.Id && a.General < 0)
+                    .OrderBy(a => (a.X - x) * (a.X - x) + (a.Y - y) * (a.Y - y)).FirstOrDefault();
+                if (army == null) return new(false, "장군이 없는 이 나라의 군대가 필요합니다. 전쟁 중일 때 써 보세요.");
+                string name = GenName(owner.Race, 2);
+                int hero = AddPerson(name, "영웅", owner.Id);
+                People[hero].Deeds = 6;
+                People[hero].Famous = true;
+                army.General = hero;
+                foreach (var s in army.Soldiers) s.Hp = Math.Max(s.Hp, s.MaxHp) * 1.3f;
+                army.Str = army.Soldiers.Sum(s => (double)s.Hp);
+                Emit(EventType.GodHero, 2, owner, person: name);
+                return new(true, "");
+            }
+            case GodPower.Smite:
+            {
+                // Lightning: every soldier near the strike falls; a city struck takes a fire.
+                var struck = Soldiers.Where(s => !s.Dead && (s.X - x - 0.5f) * (s.X - x - 0.5f) + (s.Y - y - 0.5f) * (s.Y - y - 0.5f) <= 1.6f * 1.6f).ToList();
+                var hit = CityAt[i] >= 0 ? CityById(CityAt[i]) : null;
+                if (struck.Count == 0 && hit == null) return new(false, "병사나 도시 위에 번개를 내리세요.");
+                Cues.Add(new VisualCue(CueKind.Lightning, x, y));
+                foreach (var s in struck)
+                {
+                    s.Hp = 0;
+                    s.Dead = true;
+                    s.Fell = true;
+                    Cues.Add(new VisualCue(CueKind.Death, (int)s.X, (int)s.Y, NationA: s.Nation, Fx: s.X, Fy: s.Y, FacesLeft: s.FacesLeft));
+                }
+                if (hit != null)
+                {
+                    hit.Pop *= 0.92;
+                    Cues.Add(new VisualCue(CueKind.Sacked, hit.X, hit.Y, hit.Id, NationA: hit.Nation, NationB: hit.Nation));
+                }
+                var victims = struck.GroupBy(s => s.Nation).OrderByDescending(g => g.Count()).FirstOrDefault();
+                var whose = victims != null ? Nations[victims.Key] : hit != null ? Nations[hit.Nation] : owner;
+                Emit(EventType.GodSmite, 1, whose, city: (hit ?? NearestCity(x, y))?.Name ?? "", count: struck.Count);
+                return new(true, "");
+            }
+            case GodPower.Revolt:
+            {
+                // The city clicked, and its neighbours far from the capital, rise up and declare independence.
+                var c = CityAt[i] >= 0 ? CityById(CityAt[i]) : Cities.Where(c => (c.X - x) * (c.X - x) + (c.Y - y) * (c.Y - y) <= 4).FirstOrDefault();
+                if (c == null) return new(false, "반란을 일으킬 도시를 클릭하세요.");
+                var n = Nations[c.Nation];
+                if (n.Capital == c.Id) return new(false, "수도는 반란을 일으키지 않습니다. 다른 도시를 고르세요.");
+                var group = Cities.Where(o => o.Nation == n.Id && o.Id != n.Capital && (o.X - c.X) * (o.X - c.X) + (o.Y - c.Y) * (o.Y - c.Y) <= 36).ToList();
+                SplitOff(n, group, "신의 선동으로 일어난 반란");
+                ComputeStats();
+                return new(true, "");
+            }
+            case GodPower.Quake:
+            {
+                // An earthquake topples walls and buildings and kills some townsfolk; garrisons are shaken.
+                var hit = Within(x, y, 4);
+                if (hit.Count == 0) return new(false, "도시 가까이를 클릭하세요.");
+                Cues.Add(new VisualCue(CueKind.Quake, x, y));
+                foreach (var c in hit)
+                {
+                    c.Structures.RemoveAll(st => st.Kind == StructureKind.Walls || Rng.Chance(0.35));
+                    c.Pop *= 0.88;
+                    c.Garrison = Math.Max(0, c.Garrison * 0.5);
+                    if (garrisons.TryGetValue(c.Id, out var men)) foreach (var s in men) s.Hp *= 0.5f;
+                }
+                structureTiles.Clear();
+                foreach (var c in Cities) foreach (var st in c.Structures) if (st.Kind != StructureKind.Walls) structureTiles.Add(Idx(st.X, st.Y));
+                Emit(EventType.GodQuake, 2, Nations[hit[0].Nation], city: hit[0].Name, count: hit.Count);
                 return new(true, "");
             }
             case GodPower.BreakAlliance:

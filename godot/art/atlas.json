@@ -171,7 +171,12 @@
       "NewTribe",
       "RaiseLand",
       "LowerLand",
-      "PlantForest"
+      "PlantForest",
+      "Summon",
+      "Hero",
+      "Smite",
+      "Revolt",
+      "Quake"
     ]
   }
 }

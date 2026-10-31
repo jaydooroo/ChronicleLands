@@ -18,6 +18,9 @@ public partial class BattleLayer : Node2D
 
     sealed record Rout(Vector2 Pos, int Winner, double Start);
 
+    /// <summary>A lightning strike: a jagged bolt from the sky, a flash, a scorch mark.</summary>
+    sealed record Bolt(Vector2 Pos, Vector2[] Path, double Start);
+
     const int MaxFallers = 400;
     public Camera2D Cam { get; set; } = null!;
     public World World { get; set; } = null!;
@@ -35,6 +38,7 @@ public partial class BattleLayer : Node2D
     readonly List<Arrow> arrows = [];
     readonly List<Faller> fallers = [];
     readonly List<Rout> routs = [];
+    readonly List<Bolt> bolts = [];
     readonly Dictionary<int, double> lastVolley = [];
     readonly Random rng = new();
     double now;
@@ -44,6 +48,7 @@ public partial class BattleLayer : Node2D
         arrows.Clear();
         fallers.Clear();
         routs.Clear();
+        bolts.Clear();
         lastVolley.Clear();
     }
 
@@ -59,6 +64,18 @@ public partial class BattleLayer : Node2D
             case CueKind.Battle when cue.NationA >= 0:
                 routs.Add(new Rout(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, now));
                 break;
+            case CueKind.Lightning:
+            {
+                var at = Tile(cue.X, cue.Y);
+                var path = new Vector2[9];
+                for (int k = 0; k < path.Length; k++)
+                {
+                    float t = k / (float)(path.Length - 1);
+                    path[k] = at + new Vector2(k == path.Length - 1 ? 0 : ((float)rng.NextDouble() - 0.5f) * MapView.TS * 1.2f, -(1 - t) * MapView.TS * 9);
+                }
+                bolts.Add(new Bolt(at, path, now));
+                break;
+            }
             case CueKind.Siege when cue.NationA >= 0:
                 SpawnVolley(cue);
                 break;
@@ -86,6 +103,7 @@ public partial class BattleLayer : Node2D
         arrows.RemoveAll(a => now - a.Start > a.Flight);
         fallers.RemoveAll(f => now - f.Start > 3);
         routs.RemoveAll(r => now - r.Start > 2.4);
+        bolts.RemoveAll(b => now - b.Start > 3);
     }
 
     public override void _Draw()
@@ -105,6 +123,19 @@ public partial class BattleLayer : Node2D
             DrawSetTransform(f.Pos, (f.Left ? 1 : -1) * tip * Mathf.Pi / 2, new Vector2(f.Left ? -1 : 1, 1));
             Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier, 1, f.Tier), Vector2.Zero, q, color.Darkened(0.5f * tip), (1 - 0.25f * tip) * fade);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+        }
+
+        foreach (var b in bolts)
+        {
+            float t = (float)(now - b.Start);
+            float scorch = Mathf.Clamp(1 - (t - 2) / 1, 0, 1);
+            DrawCircle(b.Pos + new Vector2(0, MapView.TS * 0.2f), MapView.TS * 0.9f, new Color(0.1f, 0.08f, 0.06f, 0.4f * scorch));
+            if (t > 0.45f) continue;
+            // The bolt flickers twice; a wide glow, then the white core.
+            float on = t < 0.12f || (t > 0.2f && t < 0.32f) ? 1 : 0.25f;
+            DrawPolyline(b.Path, new Color(0.75f, 0.85f, 1f, 0.5f * on), Math.Max(3 * px, MapView.TS * 0.3f));
+            DrawPolyline(b.Path, new Color(1f, 1f, 0.92f, on), Math.Max(1.5f * px, MapView.TS * 0.1f));
+            DrawCircle(b.Pos, MapView.TS * (0.6f + t * 4), new Color(1f, 1f, 0.85f, 0.5f * (1 - t / 0.45f)));
         }
 
         foreach (var a in arrows)

@@ -6,7 +6,7 @@ using Godot;
 
 namespace ChronicleLands;
 
-public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, War, Truce, Ally, BreakAlliance, NewTribe, RaiseLand, LowerLand, PlantForest }
+public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, War, Truce, Ally, BreakAlliance, NewTribe, RaiseLand, LowerLand, PlantForest, Summon, Hero, Smite, Revolt, Quake }
 
 /// <summary>Top bar, nation panel, chronicle, god-power toolbar and the "history so far" window, all built in code.</summary>
 public partial class Hud : Control
@@ -28,9 +28,15 @@ public partial class Hud : Control
         (Tool.RaiseLand, "땅 올리기", "9fd46a", "끌면서 칠하세요. 바다는 해안으로, 평지는 구릉과 산으로 솟아오릅니다. 도시는 건드리지 않습니다."),
         (Tool.LowerLand, "땅 낮추기", "7fc4e8", "끌면서 칠하세요. 산은 낮아지고 해안은 바다가 됩니다. 물에 잠긴 땅은 주인을 잃습니다."),
         (Tool.PlantForest, "숲 심기", "5b9a42", "끌면서 칠하세요. 초원, 해안, 사막, 툰드라에 숲이 자랍니다. 실반이 좋아합니다."),
+        (Tool.Summon, "군대 소환", "7fc4e8", "국가의 땅을 클릭하면 가장 가까운 도시에 군대가 내려옵니다. 전쟁 중이면 바로 출정하고, 평화로울 땐 수비대가 가득 찹니다."),
+        (Tool.Hero, "영웅 강림", "f3d36b", "국가의 땅을 클릭하면 가장 가까운 장군 없는 군대에 영웅이 내려와 지휘하고, 병사들의 체력이 넘칩니다."),
+        (Tool.Smite, "번개", "fff3c4", "클릭한 곳에 번개가 떨어져 주변 병사가 모두 쓰러집니다. 도시에 떨어지면 불이 납니다."),
+        (Tool.Revolt, "반란 선동", "e0603f", "도시를 클릭하면 그 도시와 주변 도시들이 독립을 선언하고 독립 전쟁이 시작됩니다. 수도는 반란하지 않습니다."),
+        (Tool.Quake, "지진", "c99a3a", "클릭한 곳 주변 도시의 성벽과 건물이 무너지고, 인구와 수비대가 줄어듭니다."),
     ];
 
     static readonly Tool[] LandTools = [Tool.Inspect, Tool.RaiseLand, Tool.LowerLand, Tool.PlantForest];
+    static readonly Tool[] HandTools = [Tool.Summon, Tool.Hero, Tool.Smite, Tool.Revolt, Tool.Quake];
     static readonly Tool[] PowerTools = [Tool.Bless, Tool.Famine, Tool.Plague, Tool.Inspire, Tool.Discord, Tool.Peace, Tool.War, Tool.Truce, Tool.Ally, Tool.BreakAlliance, Tool.NewTribe];
 
     public Main Main { get; set; } = null!;
@@ -92,7 +98,8 @@ public partial class Hud : Control
         "[font_size=17][b]동맹[/b][/font_size]\n" +
         "공동의 적이 있는 우호국끼리 동맹을 맺습니다. 동맹국은 서로 싸우지 않고, 자원과 기술을 나누며, 공격받으면 함께 참전합니다. 지도에서 수도를 잇는 점선이 동맹입니다.\n\n" +
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
-        "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n\n" +
+        "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n" +
+        "[b]신의 손[/b] 줄은 전쟁에 직접 손대는 능력입니다. [b]군대 소환[/b](전쟁 중이면 출정, 평화 시엔 수비대 충원) · [b]영웅 강림[/b](장군 없는 군대에 영웅, 병사 체력 +30%) · [b]번개[/b](주변 병사 전멸, 도시엔 불) · [b]반란 선동[/b](그 도시 일대가 독립 전쟁) · [b]지진[/b](성벽·건물 붕괴, 인구·수비대 감소).\n\n" +
         "[font_size=17][b]조작[/b][/font_size]\n" +
         "[b]살펴보기[/b]: 확대한 상태에서 병사를 클릭하면 이름·체력·처치 수·소속 군대가, 도시를 클릭하면 인구·수비대·건물·도시의 역사가 오른쪽 창에 나옵니다. 땅을 클릭하면 그 나라를 봅니다.\n" +
         "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 전투 슬로: 확대해서 전투나 공성을 보고 있으면 저절로 아주 느려졌다가 끝나면 원래 속도로 돌아갑니다(위쪽 버튼으로 끄기) · 1/2/3/4: 속도(¼×·1×·3×·10×). ¼×로 두면 전투와 공성을 자세히 볼 수 있습니다 · Home: 전체 지도 · Esc: 선택 취소";
@@ -270,7 +277,7 @@ public partial class Hud : Control
 
     void BuildToolbar()
     {
-        var bar = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetLeft = 8, OffsetTop = -142, OffsetRight = -412, OffsetBottom = -8 };
+        var bar = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetLeft = 8, OffsetTop = -184, OffsetRight = -412, OffsetBottom = -8 };
         AddChild(bar);
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 6);
@@ -287,6 +294,7 @@ public partial class Hud : Control
         }
         var landRow = Row("대지");
         var powerRow = Row("신의 개입");
+        var handRow = Row("신의 손");
         foreach (var (tool, label, color, _) in Tools)
         {
             var b = new Button { Text = label, ToggleMode = true, ButtonPressed = tool == Tool.Inspect, FocusMode = FocusModeEnum.None, Icon = Sprites.Icon(tool) };
@@ -295,7 +303,7 @@ public partial class Hud : Control
             b.Pressed += () => SelectTool(tool);
             b.SetMeta("tool", (int)tool);
             toolButtons.Add(b);
-            (LandTools.Contains(tool) ? landRow : powerRow).AddChild(b);
+            (LandTools.Contains(tool) ? landRow : HandTools.Contains(tool) ? handRow : powerRow).AddChild(b);
         }
         raceSelect = new OptionButton { Visible = false, FocusMode = FocusModeEnum.None };
         raceSelect.ItemSelected += idx => { Main.PlaceRace = (int)idx; Flash(world.Data.Races[(int)idx].Desc); };

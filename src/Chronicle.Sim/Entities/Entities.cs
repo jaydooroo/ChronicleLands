@@ -140,7 +140,7 @@ public sealed class Army
     public int[] Path { get; set; } = [];
     public int PathIndex { get; set; }
     public int Target { get; set; }
-    public int General { get; init; } = -1;
+    public int General { get; set; } = -1;
     public bool Dead { get; set; }
     /// <summary>Strength when it set out; an army that falls below about half of it breaks.</summary>
     public double InitialStr { get; set; }

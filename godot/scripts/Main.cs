@@ -54,6 +54,9 @@ public partial class Main : Node
     /// <summary>For screenshots: "city" opens the focused city's tab, "soldier" the first fighting soldier's.</summary>
     string? pickAfterStart;
     bool focusRuin, focusFleet;
+    double shakeUntil;
+    /// <summary>For screenshots: smite or quake, cast on the largest capital once the world is shown.</summary>
+    string? powerAtStart;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -101,6 +104,7 @@ public partial class Main : Node
                 case "--pick": pickAfterStart = value; break;
                 case "--ruin": focusRuin = true; break;
                 case "--fleet": focusFleet = true; break;
+                case "--power": powerAtStart = value; break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }
@@ -120,6 +124,13 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (powerAtStart != null && World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).FirstOrDefault() is { } target
+            && World.CityById(target.Capital) is { } at)
+        {
+            var power = powerAtStart == "quake" ? GodPower.Quake : GodPower.Smite;
+            World.Apply(power, at.X, at.Y);
+            AfterTicks();
+        }
         if (focusFleet)
         {
             // Run on (up to fifty years) until an army is at sea, then look at it.
@@ -411,6 +422,11 @@ public partial class Main : Node
         if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }
 
         ClampCamera();
+        // An earthquake shakes the view for a moment, settling as it ends.
+        double shakeLeft = shakeUntil - Time.GetTicksMsec() / 1000.0;
+        cam.Offset = shakeLeft > 0
+            ? new Vector2((float)(System.Random.Shared.NextDouble() - 0.5), (float)(System.Random.Shared.NextDouble() - 0.5)) * MapView.TS * 0.6f * (float)Math.Min(1, shakeLeft)
+            : Vector2.Zero;
         // People are smaller than one screen pixel per sprite pixel when zoomed out: filter smoothly there, crisply up close.
         var peopleFilter = cam.Zoom.X * MapView.TS < 16 ? CanvasItem.TextureFilterEnum.LinearWithMipmaps : CanvasItem.TextureFilterEnum.Nearest;
         units.TextureFilter = peopleFilter;
@@ -451,6 +467,14 @@ public partial class Main : Node
         }
         foreach (var cue in World.Cues)
         {
+            if (cue.Kind == Chronicle.Sim.Chronicle.CueKind.Quake)
+            {
+                shakeUntil = Time.GetTicksMsec() / 1000.0 + 1.4;
+                foreach (var c in World.Cities.Where(c => Math.Abs(c.X - cue.X) <= 4 && Math.Abs(c.Y - cue.Y) <= 4))
+                    map.AddRing(c.X, c.Y, 2.2f, new Color(0.8f, 0.65f, 0.45f));
+                audio.Play("earth", -6, 0.2);
+            }
+            if (cue.Kind == Chronicle.Sim.Chronicle.CueKind.Lightning) audio.Play("clash", -4, 0.1);
             if (cue.Kind is Chronicle.Sim.Chronicle.CueKind.Battle or Chronicle.Sim.Chronicle.CueKind.Siege or Chronicle.Sim.Chronicle.CueKind.Death && WatchingFight(cue.X, cue.Y))
                 fightSeenUntil = Time.GetTicksMsec() / 1000.0 + 1.5;
             map.AddCue(cue);
@@ -479,6 +503,11 @@ public partial class Main : Node
         Tool.RaiseLand => GodPower.RaiseLand,
         Tool.LowerLand => GodPower.LowerLand,
         Tool.PlantForest => GodPower.PlantForest,
+        Tool.Summon => GodPower.Summon,
+        Tool.Hero => GodPower.Hero,
+        Tool.Smite => GodPower.Smite,
+        Tool.Revolt => GodPower.Revolt,
+        Tool.Quake => GodPower.Quake,
         _ => null,
     };
 
