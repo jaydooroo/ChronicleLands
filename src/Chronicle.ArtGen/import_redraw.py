@@ -12,6 +12,7 @@ greyscale cloth sheet, so the game can tint it like the generated art.
 """
 import colorsys
 import json
+import re
 import math
 import os
 import sys
@@ -234,10 +235,21 @@ def main():
 
     atlas_path = os.path.join(ART, 'atlas.json')
     atlas = json.load(open(atlas_path, encoding='utf-8'))
+
+    # Tool icons: one strip in the toolbar's order, each kept at its drawn 48 px; the game scales them to button size.
+    tools = atlas['icons']['columns']
+    icon = 48
+    strip = Image.new('RGBA', (icon * len(tools), icon), (0, 0, 0, 0))
+    for i, tool in enumerate(tools):
+        kebab = re.sub(r'(?<!^)(?=[A-Z])', '-', tool).lower()
+        im = Image.open(os.path.join(SRC, f'icons/{kebab}.png')).convert('RGBA')
+        strip.alpha_composite(resize(im, (icon, icon)) if im.size != (icon, icon) else im, (i * icon, 0))
+    strip.save(os.path.join(ART, 'icons_hd.png'))
     atlas['hd'] = {
         'note': 'Hand-drawn Redraw V2 art packed by src/Chronicle.ArtGen/import_redraw.py. Same rows and columns as the '
                 'generated sheets (the cart has one row per race); the game draws them at 1/density of a pixel.',
         **{k: v.save() for k, v in sheets.items()},
+        'icons': {'file': 'icons_hd.png', 'cell': [icon, icon], 'columns': tools},
     }
     with open(atlas_path, 'w', encoding='utf-8') as f:
         json.dump(atlas, f, indent=2, ensure_ascii=False)

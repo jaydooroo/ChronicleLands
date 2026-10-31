@@ -35,7 +35,7 @@ public enum Role { Villager, Soldier, General }
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3, Races = 4;
+    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, HdIconSize = 48, Roles = 3, Races = 4;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
@@ -73,13 +73,16 @@ public static class Sprites
         walls = Load("walls");
         wallsCloth = Load("walls_cloth");
 
-        var iconSheet = Load("icons").GetImage();
+        // The hand-drawn icons are 48 px and scale down smoothly; the generated 16 px ones are doubled crisply.
+        bool hdIcons = Exists("icons_hd");
+        var iconSheet = Load(hdIcons ? "icons_hd" : "icons").GetImage();
+        int cell = hdIcons ? HdIconSize : IconSize;
         foreach (Tool tool in Enum.GetValues<Tool>())
         {
             int i = (int)tool;
-            if ((i + 1) * IconSize > iconSheet.GetWidth()) continue;
-            var img = iconSheet.GetRegion(new Rect2I(i * IconSize, 0, IconSize, IconSize));
-            img.Resize(IconSize * 2, IconSize * 2, Image.Interpolation.Nearest);
+            if ((i + 1) * cell > iconSheet.GetWidth()) continue;
+            var img = iconSheet.GetRegion(new Rect2I(i * cell, 0, cell, cell));
+            img.Resize(IconSize * 2, IconSize * 2, hdIcons ? Image.Interpolation.Lanczos : Image.Interpolation.Nearest);
             icons[tool] = ImageTexture.CreateFromImage(img);
         }
     }

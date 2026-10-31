@@ -243,6 +243,35 @@
         57
       ],
       "density": 3
+    },
+    "icons": {
+      "file": "icons_hd.png",
+      "cell": [
+        48,
+        48
+      ],
+      "columns": [
+        "Inspect",
+        "Bless",
+        "Famine",
+        "Plague",
+        "Inspire",
+        "Discord",
+        "Peace",
+        "War",
+        "Truce",
+        "Ally",
+        "BreakAlliance",
+        "NewTribe",
+        "RaiseLand",
+        "LowerLand",
+        "PlantForest",
+        "Summon",
+        "Hero",
+        "Smite",
+        "Revolt",
+        "Quake"
+      ]
     }
   }
 }
