@@ -218,6 +218,7 @@ public partial class MapView : Node2D
         float scale = Mathf.Sqrt(s / 5f) / zoom * CitySize;
         DrawAlliances(px);
         var goals = world.Wars.SelectMany(w => w.Goals).ToHashSet();
+        DrawHouses(zoom);
 
         foreach (var c in world.Cities)
         {
@@ -281,6 +282,20 @@ public partial class MapView : Node2D
             DrawRect(new Rect2(h.X * TS, h.Y * TS, TS, TS), new Color(1, 1, 1, 0.7f), false, px);
         if (BrushAt is { } b)
             DrawArc(TileCenter(b.X, b.Y), (World.BrushRadius + 0.6f) * TS, 0, Mathf.Tau, 40, new Color(1, 1, 1, 0.8f), 1.5f * px);
+    }
+
+    /// <summary>Street houses around cities, back to front, skipping those off screen.</summary>
+    void DrawHouses(float zoom)
+    {
+        float q = BuildingPixel(zoom);
+        var half = GetViewportRect().Size / 2 / zoom;
+        var view = new Rect2(Cam.GetScreenCenterPosition() - half, half * 2).Grow(TS * 2);
+        foreach (var h in art.Houses)
+        {
+            var foot = new Vector2(h.X * TS, h.Y * TS);
+            if (!view.HasPoint(foot)) continue;
+            Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]));
+        }
     }
 
     void DrawArmies(double now, float s, float px)

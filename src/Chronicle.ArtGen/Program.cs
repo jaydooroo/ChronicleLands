@@ -49,6 +49,19 @@ for (int r = 0; r < races.Length; r++)
 buildBody.Save(Path.Combine(outDir, "buildings.png"));
 buildCloth.Save(Path.Combine(outDir, "buildings_cloth.png"));
 
+// Small houses for the streets around cities: one row per race, one column per variant.
+var houseBody = new Canvas(BuildingArt.HouseW * BuildingArt.HouseVariants, BuildingArt.HouseH * races.Length);
+var houseCloth = new Canvas(houseBody.Width, houseBody.Height);
+for (int r = 0; r < races.Length; r++)
+    for (int v = 0; v < BuildingArt.HouseVariants; v++)
+    {
+        var (body, cloth) = BuildingArt.PaintHouse(races[r], v);
+        houseBody.Blit(body, v * BuildingArt.HouseW, r * BuildingArt.HouseH);
+        houseCloth.Blit(cloth, v * BuildingArt.HouseW, r * BuildingArt.HouseH);
+    }
+houseBody.Save(Path.Combine(outDir, "houses.png"));
+houseCloth.Save(Path.Combine(outDir, "houses_cloth.png"));
+
 // ---------------------------------------------------------------- icons
 
 const int IconSize = 16;
@@ -74,11 +87,12 @@ var manifest = new
     },
     cart = new { file = "cart.png", cloth = "cart_cloth.png" },
     buildings = new { file = "buildings.png", cloth = "buildings_cloth.png", cell = new[] { BuildW, BuildH }, rows = races, columns = new[] { "hamlet", "town", "city", "capital" } },
+    houses = new { file = "houses.png", cloth = "houses_cloth.png", cell = new[] { BuildingArt.HouseW, BuildingArt.HouseH }, rows = races, columns = Enumerable.Range(0, BuildingArt.HouseVariants).Select(v => $"variant{v}") },
     icons = new { file = "icons.png", cell = new[] { IconSize, IconSize }, columns = iconNames },
 };
 File.WriteAllText(Path.Combine(outDir, "atlas.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
-Preview.Write(Path.Combine(FindRoot(), "docs", "art_preview.png"), peopleBody, peopleCloth, buildBody, buildCloth, cartBody, cartCloth, icons,
+Preview.Write(Path.Combine(FindRoot(), "docs", "art_preview.png"), peopleBody, peopleCloth, buildBody, buildCloth, houseBody, houseCloth, cartBody, cartCloth, icons,
     PersonW, PersonH, BuildW, BuildH, Characters.Frames, races.Length, roles.Length);
 
 Console.WriteLine($"Wrote sheets to {outDir}");

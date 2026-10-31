@@ -18,13 +18,14 @@ public enum Role { Villager, Soldier, General }
 /// </summary>
 public static class Sprites
 {
-    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
-    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, cart = null!, cartCloth = null!;
+    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
+    static readonly Dictionary<(int race, int variant), SpritePair> houseCache = [];
     static SpritePair cartSprite = null!;
 
     public static void Init()
@@ -34,6 +35,8 @@ public static class Sprites
         peopleCloth = Load("people_cloth");
         buildings = Load("buildings");
         buildingsCloth = Load("buildings_cloth");
+        houses = Load("houses");
+        housesCloth = Load("houses_cloth");
         cart = Load("cart");
         cartCloth = Load("cart_cloth");
         cartSprite = new SpritePair(cart, cartCloth, new Rect2(0, 0, cart.GetWidth(), cart.GetHeight()));
@@ -87,6 +90,16 @@ public static class Sprites
         tier = Math.Clamp(tier, 0, 3);
         if (!buildingCache.TryGetValue((race, tier), out var s))
             buildingCache[(race, tier)] = s = new SpritePair(buildings, buildingsCloth, new Rect2(tier * BuildW, race * BuildH, BuildW, BuildH));
+        return s;
+    }
+
+    /// <summary>A small street house: one row per race, three variants.</summary>
+    public static SpritePair House(int race, int variant)
+    {
+        race = Math.Clamp(race, 0, 3);
+        variant = Math.Clamp(variant, 0, 2);
+        if (!houseCache.TryGetValue((race, variant), out var s))
+            houseCache[(race, variant)] = s = new SpritePair(houses, housesCloth, new Rect2(variant * HouseW, race * HouseH, HouseW, HouseH));
         return s;
     }
 

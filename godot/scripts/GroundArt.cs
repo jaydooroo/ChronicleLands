@@ -6,7 +6,8 @@ namespace ChronicleLands;
 
 /// <summary>
 /// Paints the world at 8×8 pixels per tile: terrain detail (tufts, trees, peaks, surf) into <see cref="Ground"/>,
-/// and the visible life of cities (houses, fields, roads) into <see cref="Decor"/>.
+/// and the visible life of cities (fields, roads) into <see cref="Decor"/>. Street houses are listed in <see cref="Houses"/>
+/// and drawn as sprites by the map, at the same pixel size as the city buildings.
 /// Pixels are chosen from a position hash, so the same world always looks the same.
 /// </summary>
 public sealed class GroundArt
@@ -18,6 +19,9 @@ public sealed class GroundArt
     public byte[] Decor { get; } = new byte[GW * GH * 4];
     public byte[] WaterMask { get; } = new byte[World.N];
 
+    /// <summary>Street houses around cities: foot position in tiles, race, owning nation and art variant, back to front.</summary>
+    public List<HouseSpot> Houses { get; } = [];
+
     readonly World w;
     readonly byte[] used = new byte[World.N];
 
@@ -26,16 +30,6 @@ public sealed class GroundArt
     static readonly Color Foam = new("cfe3ea"), Rock = new("6e665c"), RockLight = new("a39a8c"), SnowCap = new("eeeeea");
 
     static readonly string[] Tree = [".ggg.", "gLggg", "ggggd", ".gdd.", "..t..", "..t.."];
-
-    // Small houses per race for the streets around a city; 'c' is the nation colour.
-    static readonly string[][] Houses =
-    [
-        ["..c..", ".ccc.", "ccccc", ".wdw.", ".www."],
-        [".gLg.", "gggdg", ".gcg.", "..w..", ".wdw."],
-        ["..M..", ".MwM.", "MwwwM", "MwdwM"],
-        ["..k..", ".cwc.", "cwdwc", "wwwww"],
-    ];
-    static readonly Color[] HouseWall = [new("d8cfb8"), new("6b4a2b"), new("8b8f94"), new("a07850")];
 
     // Tile offsets around a city, nearest first, out to radius 4.
     static readonly (int dx, int dy)[] Ring = Enumerable.Range(-4, 9)
@@ -220,6 +214,7 @@ public sealed class GroundArt
     {
         Array.Clear(Decor);
         Array.Clear(used);
+        Houses.Clear();
         foreach (var c in w.Cities) used[World.Idx(c.X, c.Y)] = 1;
 
         foreach (var c in w.Cities)
@@ -235,7 +230,6 @@ public sealed class GroundArt
             var n = w.Nations[c.Nation];
             int houses = Mathf.Clamp((int)(c.Pop / 28), 1, 16);
             int fields = Mathf.Clamp((int)(c.Pop / 40), 0, 10);
-            var nationColor = Palette.Of(n);
             foreach (var (dx, dy) in Ring)
             {
                 if (houses <= 0 && fields <= 0) break;
@@ -247,8 +241,8 @@ public sealed class GroundArt
                 if (houses > 0)
                 {
                     used[i] = 1;
-                    DrawHouse(n.Race, x * P + 1 + (int)(Rand(x, y, 200) * 2), y * P + 2, nationColor);
-                    if (houses > 1) DrawHouse(n.Race, x * P + 4, y * P + 4 - (int)(Rand(x, y, 201) * 3), nationColor);
+                    Houses.Add(new HouseSpot(x + 0.3f + Rand(x, y, 200) * 0.15f, y + 0.7f, n.Race, n.Id, (int)(Hash(x, y, 202) % 3)));
+                    if (houses > 1) Houses.Add(new HouseSpot(x + 0.72f, y + 1.05f - Rand(x, y, 201) * 0.3f, n.Race, n.Id, (int)(Hash(x, y, 203) % 3)));
                     houses -= 2;
                 }
                 else if (fields > 0 && t is Terrain.Grass or Terrain.Sand or Terrain.Desert or Terrain.Tundra)
@@ -259,6 +253,7 @@ public sealed class GroundArt
                 }
             }
         }
+        Houses.Sort((a, b) => a.Y.CompareTo(b.Y));
     }
 
     void DrawRoad(int x0, int y0, int x1, int y1)
@@ -293,22 +288,6 @@ public sealed class GroundArt
                 PutDecor(tx * P + px, ty * P + py, cropLine ? crop : Soil);
             }
     }
-
-    void DrawHouse(int race, int x0, int y0, Color nation)
-    {
-        var map = Houses[Math.Clamp(race, 0, Houses.Length - 1)];
-        var wall = HouseWall[Math.Clamp(race, 0, HouseWall.Length - 1)];
-        for (int y = 0; y < map.Length; y++)
-            for (int x = 0; x < map[y].Length; x++)
-            {
-                char ch = map[y][x];
-                if (ch == '.') continue;
-                var c = ch switch
-                {
-                    'c' => nation, 'w' => wall, 'd' => new Color("2e2318"), 'k' => new Color("1b1712"),
-                    'g' => TreeMid, 'L' => TreeLight, 'M' => new Color("5f6368"), _ => wall,
-                };
-                PutDecor(x0 + x, y0 + y, c);
-            }
-    }
 }
+
+public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant);

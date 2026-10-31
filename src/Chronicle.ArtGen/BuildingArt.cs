@@ -33,21 +33,21 @@ public static class BuildingArt
     static readonly Mat Bone = M("fffbee", "ebe3ca", "c2b89c", "918870");
     static readonly Rgba Outline = Rgba.Hex("1a1612");
 
-    sealed class Painter
+    sealed class Painter(int w = W, int h = H)
     {
-        public readonly Canvas Body = new(W, H), ClothLayer = new(W, H);
-        readonly bool[] filled = new bool[W * H];
+        public readonly Canvas Body = new(w, h), ClothLayer = new(w, h);
+        readonly bool[] filled = new bool[w * h];
 
         public void Dot(int x, int y, Mat m, int tone)
         {
-            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            if (x < 0 || y < 0 || x >= w || y >= h) return;
             var c = m.Tone(tone);
             if (m.Cloth) { Body.Clear(x, y); ClothLayer.Set(x, y, c); }
             else { ClothLayer.Clear(x, y); Body.Set(x, y, c); }
-            filled[y * W + x] = true;
+            filled[y * w + x] = true;
         }
 
-        bool Filled(int x, int y) => x >= 0 && y >= 0 && x < W && y < H && filled[y * W + x];
+        bool Filled(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && filled[y * w + x];
 
         /// <summary>A wall seen slightly from the left: lit left edge, base front, a darker right-hand side face.</summary>
         public void Box(int x0, int y0, int w, int h, Mat m, int side = 2)
@@ -105,7 +105,7 @@ public static class BuildingArt
         }
 
         /// <summary>A rounded mass (canopy, mound, dome), lit from the upper left with a little texture.</summary>
-        public void Blob(int cx, int cy, int rx, int ry, Mat m, int maxY = H, bool texture = true)
+        public void Blob(int cx, int cy, int rx, int ry, Mat m, int maxY = int.MaxValue, bool texture = true)
         {
             for (int y = cy - ry; y <= Math.Min(cy + ry, maxY); y++)
                 for (int x = cx - rx; x <= cx + rx; x++)
@@ -197,14 +197,14 @@ public static class BuildingArt
         public (Canvas body, Canvas cloth) Finish()
         {
             var edge = new List<(int, int)>();
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
                     if (!Filled(x, y) && (Filled(x - 1, y) || Filled(x + 1, y) || Filled(x, y - 1) || Filled(x, y + 1))) edge.Add((x, y));
-            foreach (var (x, y) in edge) { Body.Set(x, y, Outline); filled[y * W + x] = true; }
-            for (int y = H - 4; y < H; y++)
-                for (int x = 0; x < W; x++)
+            foreach (var (x, y) in edge) { Body.Set(x, y, Outline); filled[y * w + x] = true; }
+            for (int y = h - 4; y < h; y++)
+                for (int x = 0; x < w; x++)
                 {
-                    double dx = (x - W / 2.0) / (W * 0.5), dy = (y - (H - 1.5)) / 2.5;
+                    double dx = (x - w / 2.0) / (w * 0.5), dy = (y - (h - 1.5)) / 2.5;
                     if (Filled(x, y) || dx * dx + dy * dy > 1) continue;
                     Body.Set(x, y, new Rgba(20, 16, 12, 70));
                 }
@@ -223,6 +223,85 @@ public static class BuildingArt
             case "stonekin": Stonekin(p, tier); break;
             case "tusk": Tusk(p, tier); break;
             default: Human(p, tier); break;
+        }
+        return p.Finish();
+    }
+
+    public const int HouseW = 14, HouseH = 14, HouseVariants = 3;
+
+    /// <summary>A small house for the streets around a city, in the same style and pixel size as the city buildings. Ground is row 12.</summary>
+    public static (Canvas body, Canvas cloth) PaintHouse(string race, int variant)
+    {
+        var p = new Painter(HouseW, HouseH);
+        switch (race, variant)
+        {
+            case ("human", 0):
+                p.Masonry(8, 2, 2, 4, Stone, 1);
+                p.Box(3, 7, 8, 6, Plaster);
+                for (int y = 7; y <= 12; y++) { p.Dot(3, y, Timber, 1); p.Dot(10, y, Timber, 2); }
+                p.Roof(1, 3, 12, 4, Cloth);
+                p.Door(4, 9, 2, 4, Dark, false);
+                p.Window(7, 8, 2, 2);
+                break;
+            case ("human", 1):
+                p.Box(2, 7, 10, 6, Timber);
+                for (int x = 3; x < 11; x += 2) p.Dot(x, 8, Timber, 2);
+                p.Roof(1, 4, 12, 3, Cloth);
+                p.Door(5, 9, 3, 4, Dark);
+                break;
+            case ("human", _):
+                p.Box(4, 5, 6, 8, Plaster);
+                p.Peak(7, 1, 4, 4, Cloth);
+                p.Window(5, 6, 1, 2);
+                p.Door(7, 10, 2, 3, Dark, false);
+                break;
+
+            case ("sylvan", 0):
+                p.Box(6, 7, 3, 6, Bark, 1);
+                p.Blob(7, 4, 5, 4, Leaves);
+                p.Door(7, 10, 1, 3, Glow, false);
+                break;
+            case ("sylvan", 1):
+                p.Box(4, 8, 7, 5, Planks, 1);
+                p.Peak(7, 3, 4, 5, Cloth);
+                p.Door(7, 10, 1, 3, Glow, false);
+                break;
+            case ("sylvan", _):
+                p.Blob(7, 9, 5, 5, Leaves, 12);
+                p.Dot(4, 6, Cloth, 1); p.Dot(4, 7, Cloth, 2);
+                p.Door(6, 9, 2, 4, Glow);
+                break;
+
+            case ("stonekin", 0):
+                p.Blob(7, 12, 6, 6, Rock, 12);
+                p.Masonry(5, 8, 5, 5, Granite, 1);
+                p.Door(6, 10, 2, 3, Gold, false);
+                break;
+            case ("stonekin", 1):
+                p.Masonry(3, 7, 8, 6, Granite);
+                p.Peak(7, 3, 5, 4, Rock);
+                p.Door(6, 9, 2, 4, Gold);
+                break;
+            case ("stonekin", _):
+                p.Masonry(9, 3, 2, 4, Granite, 1);
+                p.Dot(9, 2, Glow, 0);
+                p.Blob(6, 12, 5, 6, Rock, 12);
+                p.Door(5, 9, 2, 4, Gold);
+                p.Dot(9, 9, Cloth, 1); p.Dot(9, 10, Cloth, 2);
+                break;
+
+            case ("tusk", 2):
+                p.Blob(7, 12, 6, 6, Hide, 12);
+                for (int x = 2; x <= 12; x++) p.Dot(x, 9, Cloth, x % 3 == 0 ? 2 : 1);
+                p.Door(6, 10, 2, 3, Dark);
+                break;
+            case ("tusk", _):
+                p.Line(5, 0, 7, 2, Timber, 1);
+                p.Line(9, 0, 7, 2, Timber, 2);
+                p.Peak(7, 2, 6, 11, variant == 0 ? Cloth : Hide, stripes: true);
+                for (int r = 0; r < 4; r++)
+                    for (int x = 7 - r / 2; x <= 7 + r / 2; x++) p.Dot(x, 9 + r, Dark, 2 + r % 2);
+                break;
         }
         return p.Finish();
     }

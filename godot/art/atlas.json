@@ -54,6 +54,25 @@
       "capital"
     ]
   },
+  "houses": {
+    "file": "houses.png",
+    "cloth": "houses_cloth.png",
+    "cell": [
+      14,
+      14
+    ],
+    "rows": [
+      "human",
+      "sylvan",
+      "stonekin",
+      "tusk"
+    ],
+    "columns": [
+      "variant0",
+      "variant1",
+      "variant2"
+    ]
+  },
   "icons": {
     "file": "icons.png",
     "cell": [
