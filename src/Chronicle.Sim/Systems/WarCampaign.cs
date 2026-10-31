@@ -197,7 +197,7 @@ public sealed partial class World
         if (from.Id == to.Id) return;
         TransferTerritory(from, [c], to.Id);
         c.Nation = to.Id;
-        c.SiegeProgress = 0;
+        c.Garrison = Math.Min(c.Garrison, GarrisonCap(c) * 0.5); // the new owner's men take over half-manned walls
         var rest = Cities.Where(x => x.Nation == from.Id).ToList();
         if (rest.Count == 0) { Fall(from, to); return; }
         if (from.Capital == c.Id) from.Capital = rest.MaxBy(x => x.Pop)!.Id;

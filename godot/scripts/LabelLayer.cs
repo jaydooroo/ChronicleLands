@@ -39,6 +39,16 @@ public partial class LabelLayer : Node2D
             int size = capital ? 13 : 11;
             DrawStringOutline(Font, p - new Vector2(80, 0), c.Name, HorizontalAlignment.Center, 160, size, 4, Outline);
             DrawString(Font, p - new Vector2(80, 0), c.Name, HorizontalAlignment.Center, 160, size, Text);
+            if (World.Tick - c.SiegeTick <= 2 && c.Garrison >= 0)
+            {
+                // Under siege: how many defenders are left on the walls. The city falls when none remain.
+                var below = ToScreen(new Vector2(rect.GetCenter().X, rect.End.Y), view) + new Vector2(0, 14);
+                double share = c.Garrison / Math.Max(1, World.GarrisonCap(c));
+                var col = share > 0.6 ? new Color("8fc3e8") : share > 0.3 ? new Color("e8c45a") : new Color("f0603f");
+                string text = $"수비대 {Soldiers(c.Garrison)}";
+                DrawStringOutline(Font, below - new Vector2(80, 0), text, HorizontalAlignment.Center, 160, 12, 4, Outline);
+                DrawString(Font, below - new Vector2(80, 0), text, HorizontalAlignment.Center, 160, 12, col);
+            }
         }
 
         foreach (var f in Battles.Floaters)

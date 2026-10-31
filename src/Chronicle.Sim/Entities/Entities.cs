@@ -85,8 +85,11 @@ public sealed class City
     public int BlessUntil { get; set; }
     public int FamineUntil { get; set; }
     public int Founded { get; init; }
-    /// <summary>How far a siege has got, 0 to 1; the city falls at 1. It slowly recovers when the besiegers leave.</summary>
-    public double SiegeProgress { get; set; }
+    /// <summary>
+    /// Soldiers holding the walls, in army strength units (−1 until first counted). Besiegers must kill them all to take
+    /// the city; in peace the garrison refills towards what the city can support.
+    /// </summary>
+    public double Garrison { get; set; } = -1;
     public int SiegeTick { get; set; } = -1;
 }
 

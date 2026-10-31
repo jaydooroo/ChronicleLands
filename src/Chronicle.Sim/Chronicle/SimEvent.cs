@@ -45,4 +45,6 @@ public enum CueKind { Battle, Siege, Settled }
 /// Presentation hints (skirmishes, siege fires, settlers walking). Never read by the simulation.
 /// For battles NationA won and NationB lost; for sieges NationA is the attacker. Size is the smaller army's strength.
 /// </summary>
-public readonly record struct VisualCue(CueKind Kind, int X, int Y, int CityId = -1, int FromCityId = -1, int NationA = -1, int NationB = -1, double Size = 0);
+/// <remarks>For battles and sieges, LossA and LossB are the strength each side lost that month (A is the winner or besieger).</remarks>
+public readonly record struct VisualCue(CueKind Kind, int X, int Y, int CityId = -1, int FromCityId = -1, int NationA = -1, int NationB = -1, double Size = 0,
+    double LossA = 0, double LossB = 0);

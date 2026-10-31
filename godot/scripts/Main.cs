@@ -497,6 +497,9 @@ public partial class Main : Node
         {
             var n = World.Nations[c.Nation];
             lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop * 50:N0} / {c.Cap * 50:N0}");
+            if (c.Garrison >= 0)
+                lines.Add($"수비대 {LabelLayer.Soldiers(c.Garrison)} / {LabelLayer.Soldiers(World.GarrisonCap(c))}" +
+                          (World.Tick - c.SiegeTick <= 2 ? " · 포위됨: 수비대가 모두 쓰러지면 함락" : ""));
         }
         foreach (var a in World.Armies)
         {

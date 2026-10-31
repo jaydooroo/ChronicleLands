@@ -243,14 +243,6 @@ public partial class MapView : Node2D
                         k % 2 == 1 ? new Color("f08a4b") : new Color("ffd36b"));
                 }
             }
-            if (c.SiegeProgress > 0.01)
-            {
-                // How close the besiegers are to breaking in; the city falls when the bar fills.
-                float bw = Math.Max(rect.Size.X, TS * 1.2f), bh = Math.Max(2.5f * px, TS * 0.16f);
-                var bp = new Vector2(rect.GetCenter().X - bw / 2, rect.End.Y + bh);
-                DrawRect(new Rect2(bp - new Vector2(px, px), new Vector2(bw + 2 * px, bh + 2 * px)), Palette.Ink);
-                DrawRect(new Rect2(bp, new Vector2(bw * (float)Math.Min(1, c.SiegeProgress), bh)), new Color("f08a4b"));
-            }
         }
 
         DrawArmies(now, s, px);

@@ -236,6 +236,7 @@ public partial class UnitLayer : Node2D
                 }
             if (foreign >= 0) borderOf[c.Id] = foreign;
             PlaceDrill(c, n, foreign >= 0);
+            if (world.Tick - c.SiegeTick <= 2) continue; // a besieged garrison is drawn fighting on the walls instead
             int count = n.Capital == c.Id ? 3 : foreign >= 0 ? 2 : 1;
             if (foreign >= 0 && world.AtWar(n.Id, foreign)) count++;
             for (int k = 0; k < Math.Min(count, GuardPosts.Length); k++)
@@ -421,6 +422,22 @@ public partial class UnitLayer : Node2D
                 var person = Sprites.Person(n.Race, Role.Soldier);
                 float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
                 Sprites.Draw(this, person, pos + new Vector2(sway, 0), gq, Palette.Of(n), flip: pos.X > 0 && ((int)seed & 1) == 1);
+            }
+
+            // Besieged garrisons ring their walls and fight outwards; there are fewer of them as the garrison dies.
+            foreach (var c in world.Cities)
+            {
+                if (world.Tick - c.SiegeTick > 2 || c.Garrison < 0.5) continue;
+                var center = Center(c.X, c.Y) * MapView.TS;
+                if (!area.HasPoint(center)) continue;
+                var n = world.Nations[c.Nation];
+                int count = Mathf.Clamp((int)Math.Ceiling(Math.Sqrt(c.Garrison) / 1.5), 1, 10);
+                for (int k = 0; k < count; k++)
+                {
+                    float ang = Mathf.Pi * 0.15f + k * Mathf.Tau / count;
+                    var off = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang) * 0.6f + 0.25f) * MapView.TS * 0.85f;
+                    Sprites.Draw(this, Sprites.Person(n.Race, Role.Soldier, Sprites.ActFrame(animTime, k + c.Id)), center + off, gq, Palette.Of(n), flip: off.X < 0);
+                }
             }
 
             // Drill squads stand in ranks of three and strike in unison, with an officer out front.

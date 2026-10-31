@@ -31,6 +31,9 @@ public partial class BattleLayer : Node2D
 
     sealed record Arrow(Vector2 From, Vector2 To, double Start, float Flight);
 
+    /// <summary>One soldier killed at a siege: strikes, topples, lies a moment and fades.</summary>
+    sealed record Faller(Vector2 Pos, int Nation, int Race, double Start, bool Left);
+
     const int MaxSkirmishes = 30;
     public Camera2D Cam { get; set; } = null!;
     public World World { get; set; } = null!;
@@ -48,6 +51,8 @@ public partial class BattleLayer : Node2D
 
     readonly List<Skirmish> skirmishes = [];
     readonly List<Arrow> arrows = [];
+    readonly List<Faller> fallers = [];
+    const int MaxFallers = 240;
     readonly Dictionary<int, double> lastVolley = [];
     readonly Random rng = new();
     double now;
@@ -56,6 +61,7 @@ public partial class BattleLayer : Node2D
     {
         skirmishes.Clear();
         arrows.Clear();
+        fallers.Clear();
         lastVolley.Clear();
     }
 
@@ -67,9 +73,18 @@ public partial class BattleLayer : Node2D
         else if (cue.Kind == CueKind.Siege && cue.NationA >= 0) SpawnVolley(cue);
     }
 
+    /// <summary>How many figures to show falling for a month's losses: about one per 4 strength (40 men), rounded at random.</summary>
+    int Deaths(double loss)
+    {
+        double d = loss / 4;
+        return (int)d + (rng.NextDouble() < d - (int)d ? 1 : 0);
+    }
+
     void SpawnSkirmish(VisualCue cue)
     {
         int perSide = Mathf.Clamp(2 + (int)(cue.Size / 80), 2, 5);
+        // Each side loses as many figures as it lost men this month; the side that came off worse always loses someone.
+        int winnerFalls = Math.Min(perSide - 1, Deaths(cue.LossA)), loserFalls = Mathf.Clamp(Deaths(cue.LossB), 1, perSide);
         // Lines face each other across a mostly horizontal axis so the figures stay readable.
         float angle = (float)((rng.NextDouble() - 0.5) * 0.8) + (rng.NextDouble() < 0.5 ? 0 : Mathf.Pi);
         var axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
@@ -80,7 +95,7 @@ public partial class BattleLayer : Node2D
             for (int k = 0; k < perSide; k++)
                 s.Fighters.Add(new Fighter
                 {
-                    Nation = nation, Race = World.Nations[nation].Race, Loser = side == 1, Side = side == 0 ? -1 : 1,
+                    Nation = nation, Race = World.Nations[nation].Race, Loser = k < (side == 1 ? loserFalls : winnerFalls), Side = side == 0 ? -1 : 1,
                     Slot = k - (perSide - 1) / 2f,
                     FallAt = 0.8f + (float)rng.NextDouble() * 0.6f,
                     Seed = (float)rng.NextDouble() * 10,
@@ -102,6 +117,17 @@ public partial class BattleLayer : Node2D
             var to = target + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 0.6f * MapView.TS;
             arrows.Add(new Arrow(from, to, now + k * 0.08, 0.7f));
         }
+        if (cue.CityId < 0) return;
+        // Besiegers fall below the walls, defenders on them, one figure per few dozen men lost.
+        int attackers = Math.Min(3, Deaths(cue.LossA)), defenders = Math.Min(3, Deaths(cue.LossB));
+        for (int k = 0; k < attackers + defenders && fallers.Count < MaxFallers; k++)
+        {
+            bool attacker = k < attackers;
+            int nation = attacker ? cue.NationA : cue.NationB;
+            float ang = (float)(rng.NextDouble() * Mathf.Tau);
+            var off = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang) * 0.6f + 0.25f) * MapView.TS * (attacker ? 1.35f : 0.85f);
+            fallers.Add(new Faller(target + off, nation, World.Nations[nation].Race, now + rng.NextDouble() * 0.4, attacker ? off.X > 0 : off.X < 0));
+        }
     }
 
     public void Advance(double realDelta)
@@ -109,6 +135,7 @@ public partial class BattleLayer : Node2D
         now += realDelta;
         skirmishes.RemoveAll(s => now - s.Start > 2.6);
         arrows.RemoveAll(a => now - a.Start > a.Flight);
+        fallers.RemoveAll(f => now - f.Start > 3);
     }
 
     public override void _Draw()
@@ -160,6 +187,25 @@ public partial class BattleLayer : Node2D
                 if (frame == Sprites.Strike && t is > 0.5f and < 1.7f && ((int)(now * 10 + f.Seed) % 3 == 0))
                     DrawCircle(pos + new Vector2((faceLeft ? -1 : 1) * width * 0.55f, -person.Height * q * 0.5f), q * 1.3f, new Color(1f, 0.95f, 0.7f, 0.85f * fade));
             }
+        }
+
+        foreach (var f in fallers)
+        {
+            float t = (float)(now - f.Start);
+            if (t < 0) continue;
+            var color = Palette.Of(World.Nations[f.Nation]);
+            if (t < 0.35f)
+            {
+                Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier, Sprites.ActFrame(now, f.Nation)), f.Pos, q, color, 1, f.Left);
+                continue;
+            }
+            // Topples backwards over a quarter second, then lies greyed out and fades.
+            float tip = Mathf.Clamp((t - 0.35f) / 0.25f, 0, 1), fade = Mathf.Clamp(1 - (t - 2.4f) / 0.6f, 0, 1);
+            if (tip >= 1) DrawCircle(f.Pos + new Vector2(0, q), q * 2.2f, new Color(0.35f, 0.08f, 0.06f, 0.45f * fade));
+            // Mirroring goes into the transform: Sprites.Draw's own flip would replace the rotation.
+            DrawSetTransform(f.Pos, (f.Left ? 1 : -1) * tip * Mathf.Pi / 2, new Vector2(f.Left ? -1 : 1, 1));
+            Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier), Vector2.Zero, q, color.Darkened(0.5f * tip), (1 - 0.25f * tip) * fade);
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 
         foreach (var a in arrows)

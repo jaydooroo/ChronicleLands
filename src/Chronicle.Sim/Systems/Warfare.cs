@@ -13,6 +13,8 @@ public sealed partial class World
 {
     const int MaxMarch = 90;
     const double BreakPoint = 0.45;
+    /// <summary>Monthly losses at a siege, as a share of the other side's power: besiegers hitting the walls, and the garrison shooting back.</summary>
+    const double SiegeLoss = 0.08, GarrisonLoss = 0.06;
 
     bool Passable(int t, int era) => t >= (int)Terrain.Sand || (t == (int)Terrain.Shallow && era >= 3) || (t == (int)Terrain.Deep && era >= 5);
 
@@ -251,9 +253,29 @@ public sealed partial class World
         }
         Armies.RemoveAll(a => a.Dead);
 
-        // Walls are rebuilt when the besiegers leave.
+        // Garrisons are recruited back up to strength once the besiegers leave.
         foreach (var c in Cities)
-            if (c.SiegeProgress > 0 && Tick - c.SiegeTick > 1) c.SiegeProgress = Math.Max(0, c.SiegeProgress - 0.03);
+        {
+            if (Tick - c.SiegeTick <= 1) continue;
+            double cap = GarrisonCap(c);
+            c.Garrison = c.Garrison < 0 ? cap : c.Garrison + (cap - c.Garrison) * 0.04;
+        }
+    }
+
+    /// <summary>How many soldiers a city keeps on its walls: grows with its people, era and martial skill; capitals keep more.</summary>
+    public double GarrisonCap(City c)
+    {
+        var n = Nations[c.Nation];
+        return Math.Max(1, c.Pop * 0.16 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (n.Capital == c.Id ? 1.4 : 1));
+    }
+
+    /// <summary>How much each defender on the walls is worth: walls, high ground (stonekin fortresses most of all) and home terrain.</summary>
+    double WallBonus(City c, Army attacker)
+    {
+        var defender = Nations[c.Nation];
+        var t = (Terrain)Terr[Idx(c.X, c.Y)];
+        double fort = t is Terrain.Hills or Terrain.Mountain ? (RaceOf(defender).Key == "stonekin" ? 1.7 : 1.15) : 1;
+        return 1.3 * fort * RaceOf(defender).TerrainMod[(int)t] * (RaceOf(Nations[attacker.Nation]).Key == "tusk" ? 1.2 : 1);
     }
 
     void Advance(Army a)
@@ -285,7 +307,8 @@ public sealed partial class World
         if (w != null) w.Dead += (lossA + lossB) * 10;
         AddScore(RootWar(a.Nation, b.Nation), a.Nation, (lossB - lossA) / Math.Max(1, a.InitialStr + b.InitialStr) * 30);
         var (front, back) = pa >= pb ? (a, b) : (b, a);
-        Cues.Add(new VisualCue(CueKind.Battle, (a.X + b.X) / 2, (a.Y + b.Y) / 2, NationA: front.Nation, NationB: back.Nation, Size: Math.Min(a.Str, b.Str)));
+        Cues.Add(new VisualCue(CueKind.Battle, (a.X + b.X) / 2, (a.Y + b.Y) / 2, NationA: front.Nation, NationB: back.Nation, Size: Math.Min(a.Str, b.Str),
+            LossA: front == a ? lossA : lossB, LossB: front == a ? lossB : lossA));
 
         bool aBreaks = a.Str < a.InitialStr * BreakPoint, bBreaks = b.Str < b.InitialStr * BreakPoint;
         if (aBreaks && (!bBreaks || a.Str / a.InitialStr <= b.Str / b.InitialStr)) Break(a, b);
@@ -321,23 +344,21 @@ public sealed partial class World
     /// <summary>A month of siege: the walls give way in proportion to the besiegers' strength against the defence.</summary>
     void SiegeStep(Army a, City target)
     {
-        var defender = Nations[target.Nation];
-        var t = (Terrain)Terr[Idx(target.X, target.Y)];
-        double fort = t is Terrain.Hills or Terrain.Mountain ? (RaceOf(defender).Key == "stonekin" ? 2.2 : 1.3) : 1;
-        double def = Math.Max(1, target.Pop * 0.32 * Data.Eras[defender.Era].Mil * Eff(defender, Stat.Martial)
-                   * (defender.Capital == target.Id ? 1.4 : 1) * fort * RaceOf(defender).TerrainMod[(int)t]
-                   * (RaceOf(Nations[a.Nation]).Key == "tusk" ? 1.25 : 1));
-        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str));
-        target.SiegeProgress += Math.Clamp(a.Str / def, 0.05, 1.5) * 0.1 * (0.7 + Rng.NextDouble() * 0.6);
+        // A month of fighting at the walls: besiegers and garrison both bleed, the garrison fighting from cover.
+        if (target.Garrison < 0) target.Garrison = GarrisonCap(target);
+        double attack = a.Str * (0.85 + Rng.NextDouble() * 0.3);
+        double hold = target.Garrison * WallBonus(target, a) * (0.85 + Rng.NextDouble() * 0.3);
+        double lossA = Math.Min(a.Str, hold * GarrisonLoss), lossG = Math.Min(target.Garrison, attack * SiegeLoss);
+        a.Str -= lossA;
+        target.Garrison -= lossG;
         target.SiegeTick = Tick;
-        double loss = Math.Min(a.Str, def * 0.012);
-        a.Str -= loss;
-        target.Pop *= 0.993;
+        target.Pop *= 0.995;
         a.EngagedTick = Tick;
+        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str, LossA: lossA, LossB: lossG));
         var w = WarBetween(a.Nation, target.Nation);
-        if (w != null) w.Dead += loss * 10;
+        if (w != null) w.Dead += (lossA + lossG) * 10;
 
-        if (target.SiegeProgress >= 1) Capture(target, Nations[a.Nation], a);
+        if (target.Garrison < 0.5) Capture(target, Nations[a.Nation], a);
         else if (a.Str < a.InitialStr * 0.35) SendHome(a, ArmyState.Retreat);
     }
 
@@ -380,8 +401,8 @@ public sealed partial class World
         TransferTerritory(old, [c], conqueror.Id);
         c.Nation = conqueror.Id;
         c.Pop = c.Pop * 0.7 + a.Str * 0.08;
-        c.SiegeProgress = 0;
         a.Dead = true;
+        c.Garrison = Math.Min(GarrisonCap(c), a.Str * 0.5); // the victors man the walls
 
         var race = RaceOf(conqueror);
         if (race.Key == "tusk")
