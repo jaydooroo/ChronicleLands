@@ -31,6 +31,9 @@ public partial class Main : Node
     BattleLayer battles = null!;
     LabelLayer labels = null!;
     AudioFx audio = null!;
+    Music music = null!;
+    double warMusicUntil;
+    public bool MusicOn { get; private set; } = true;
     Hud hud = null!;
     float speed = 1, speedBeforeModal = 1;
     /// <summary>The speed the world actually runs at: eases down to <see cref="BattleSpeed"/> while fighting is on screen.</summary>
@@ -74,6 +77,8 @@ public partial class Main : Node
         AddChild(battles);
         audio = new AudioFx();
         AddChild(audio);
+        music = new Music();
+        AddChild(music);
         var labelCanvas = new CanvasLayer { Layer = 1 };
         AddChild(labelCanvas);
         var hudCanvas = new CanvasLayer { Layer = 2 };
@@ -105,7 +110,8 @@ public partial class Main : Node
                 case "--ruin": focusRuin = true; break;
                 case "--fleet": focusFleet = true; break;
                 case "--power": powerAtStart = value; break;
-                case "--mute": audio.SetEnabled(false); break;
+                case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
+                case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
         }
 
@@ -287,6 +293,20 @@ public partial class Main : Node
         hud.Refresh();
     }
 
+    /// <summary>
+    /// War music while a battle is on screen or the selected nation is at war (and for a while after);
+    /// otherwise the peace theme of the age the world has reached.
+    /// </summary>
+    void UpdateMusic()
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        bool war = InBattleSlowMo || (Selected >= 0 && Selected < World.Nations.Count && World.WarsOf(World.Nations[Selected]) > 0);
+        if (war) warMusicUntil = now + 12;
+        int age = 0;
+        foreach (var n in World.Nations) if (n.Alive && n.Era > age) age = n.Era;
+        music.SetMood(now < warMusicUntil ? Music.Mood.War : age >= 4 ? Music.Mood.PeaceModern : Music.Mood.PeaceAncient);
+    }
+
     /// <summary>True when a tile is on screen and the camera is close enough to see soldiers.</summary>
     bool WatchingFight(int x, int y)
     {
@@ -294,6 +314,13 @@ public partial class Main : Node
         var half = GetViewport().GetVisibleRect().Size / 2 / cam.Zoom.X;
         var view = new Rect2(cam.GetScreenCenterPosition() - half, half * 2);
         return view.HasPoint(new Vector2((x + 0.5f) * MapView.TS, (y + 0.5f) * MapView.TS));
+    }
+
+    public void ToggleMusic()
+    {
+        MusicOn = !MusicOn;
+        music.SetEnabled(MusicOn);
+        hud.Refresh();
     }
 
     public void ToggleSound()
@@ -390,6 +417,7 @@ public partial class Main : Node
 
     public override void _Process(double delta)
     {
+        if (World == null) return; // quitting straight after --export-music
         // Slow to a crawl while a battle or siege is on screen, then ease back up when it is over.
         float target = InBattleSlowMo ? BattleSpeed : speed;
         effectiveSpeed = speed <= 0 ? 0 : Mathf.Lerp(effectiveSpeed, target, 1 - Mathf.Exp(-(float)delta * (target < effectiveSpeed ? 8 : 2)));
@@ -417,6 +445,7 @@ public partial class Main : Node
 
         units.Advance(delta * effectiveSpeed);
         hud.ShowSlowMo(InBattleSlowMo);
+        UpdateMusic();
         battles.Advance(delta);
         syncTimer += delta;
         if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }

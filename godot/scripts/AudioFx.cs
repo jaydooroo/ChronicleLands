@@ -4,7 +4,7 @@ using Godot;
 namespace ChronicleLands;
 
 /// <summary>
-/// Sound effects and a quiet ambient pad, synthesised at startup so the game ships without audio files.
+/// Sound effects, synthesised at startup so the game ships without audio files (the music is in <see cref="Music"/>).
 /// Each sound is rate-limited, so 10× speed doesn't turn into noise.
 /// </summary>
 public partial class AudioFx : Node
@@ -14,7 +14,6 @@ public partial class AudioFx : Node
     readonly Dictionary<string, AudioStreamWav> sounds = [];
     readonly Dictionary<string, double> lastPlayed = [];
     readonly List<AudioStreamPlayer> voices = [];
-    AudioStreamPlayer ambient = null!;
     double clock;
     int nextVoice;
 
@@ -38,10 +37,6 @@ public partial class AudioFx : Node
             AddChild(p);
             voices.Add(p);
         }
-        var pad = Wav(AmbientPad(), loop: true);
-        ambient = new AudioStreamPlayer { Stream = pad, VolumeDb = -20 };
-        AddChild(ambient);
-        ambient.Play();
     }
 
     public override void _Process(double delta) => clock += delta;
@@ -49,7 +44,6 @@ public partial class AudioFx : Node
     public void SetEnabled(bool on)
     {
         Enabled = on;
-        ambient.StreamPaused = !on;
         if (!on) foreach (var v in voices) v.Stop();
     }
 
@@ -192,26 +186,6 @@ public partial class AudioFx : Node
             double t = i / (double)Rate;
             double v = notes.Sum(f => Math.Sin(t * Mathf.Tau * f));
             s[i] = (float)(v / notes.Length * gain) * Envelope(t, 0.15, length);
-        }
-        return s;
-    }
-
-    /// <summary>A 16-second loop of two slow chords. Every frequency completes whole cycles over the loop, so it repeats without a click.</summary>
-    static float[] AmbientPad()
-    {
-        const double length = 16;
-        int n = (int)(Rate * length);
-        var s = new float[n];
-        double Snap(double f) => Math.Round(f * length) / length;
-        double[] a = [Snap(220), Snap(261.63), Snap(329.63), Snap(392)];
-        double[] b = [Snap(196), Snap(246.94), Snap(293.66), Snap(349.23)];
-        for (int i = 0; i < n; i++)
-        {
-            double t = i / (double)Rate;
-            double mixB = 0.5 - 0.5 * Math.Cos(t / length * Mathf.Tau); // fades from chord A to B and back
-            double va = a.Sum(f => Math.Sin(t * Mathf.Tau * f)), vb = b.Sum(f => Math.Sin(t * Mathf.Tau * f));
-            double shimmer = 0.85 + 0.15 * Math.Sin(t / length * Mathf.Tau * 4);
-            s[i] = (float)((va * (1 - mixB) + vb * mixB) / 4 * 0.22 * shimmer);
         }
         return s;
     }

@@ -47,7 +47,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, soundButton = null!, slowButton = null!;
+    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, soundButton = null!, slowButton = null!, musicButton = null!;
     Label slowLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
@@ -218,6 +218,9 @@ public partial class Hud : Control
         slowButton = new Button { Text = "전투 슬로 켬", FocusMode = FocusModeEnum.None, TooltipText = "화면에 전투나 공성이 보이면 자동으로 아주 느려집니다." };
         slowButton.Pressed += () => Main.ToggleBattleSlowMo();
         row.AddChild(slowButton);
+        musicButton = new Button { Text = "음악 켬", FocusMode = FocusModeEnum.None, TooltipText = "평화로울 땐 시대에 맞는 음악, 전쟁이 보이면 전쟁 음악이 흐릅니다." };
+        musicButton.Pressed += () => Main.ToggleMusic();
+        row.AddChild(musicButton);
         soundButton = new Button { Text = "소리 켬", FocusMode = FocusModeEnum.None };
         soundButton.Pressed += () => Main.ToggleSound();
         row.AddChild(soundButton);
@@ -434,6 +437,7 @@ public partial class Hud : Control
         if (world == null) return;
         yearLabel.Text = $"{world.Year:N0}년";
         soundButton.Text = Main.SoundOn ? "소리 켬" : "소리 끔";
+        musicButton.Text = Main.MusicOn ? "음악 켬" : "음악 끔";
         slowButton.Text = Main.BattleSlowMo ? "전투 슬로 켬" : "전투 슬로 끔";
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
