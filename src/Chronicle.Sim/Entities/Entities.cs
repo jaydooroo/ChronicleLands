@@ -52,6 +52,18 @@ public sealed class Nation
     public bool IndustrialLogged { get; set; }
     public int AllianceId { get; set; } = -1;
 
+    // War footing.
+    /// <summary>The nation this one is massing troops against, or −1.</summary>
+    public int MobilizeTarget { get; set; } = -1;
+    public int MobilizeUntil { get; set; }
+    public WarKind MobilizeKind { get; set; }
+    public string MobilizeExtra { get; set; } = "";
+    /// <summary>After a treaty a nation starts no new war until this year.</summary>
+    public int PeaceUntil { get; set; }
+    /// <summary>Who this nation pays tribute to (part of its research) and until when.</summary>
+    public int TributeTo { get; set; } = -1;
+    public int TributeUntil { get; set; }
+
     // Chronicle.
     public List<int> Rulers { get; } = [];
     public int PeakCities { get; set; }
@@ -73,10 +85,16 @@ public sealed class City
     public int BlessUntil { get; set; }
     public int FamineUntil { get; set; }
     public int Founded { get; init; }
+    /// <summary>How far a siege has got, 0 to 1; the city falls at 1. It slowly recovers when the besiegers leave.</summary>
+    public double SiegeProgress { get; set; }
+    public int SiegeTick { get; set; } = -1;
 }
 
-/// <summary>What an army is doing: marching on an enemy city, besieging it, falling back after a defeat, or going home after peace.</summary>
-public enum ArmyState { March, Siege, Retreat, Return }
+/// <summary>
+/// What an army is doing: gathering at the border before a war, marching on a goal city, holding the line in front of
+/// a threatened city, besieging, falling back after being broken, or going home after peace.
+/// </summary>
+public enum ArmyState { March, Siege, Retreat, Return, Muster, Defend }
 
 public sealed class Army
 {
@@ -97,6 +115,10 @@ public sealed class Army
     public int Target { get; set; }
     public int General { get; init; } = -1;
     public bool Dead { get; set; }
+    /// <summary>Strength when it set out; an army that falls below about half of it breaks.</summary>
+    public double InitialStr { get; set; }
+    /// <summary>The tick it last fought; renderers show it swinging while engaged.</summary>
+    public int EngagedTick { get; set; } = -1;
 }
 
 public sealed class Person
@@ -142,6 +164,15 @@ public sealed class War
     public int HordeOf { get; set; } = -1;
     /// <summary>For an ally answering a call to arms: the war they joined. It ends when that war ends.</summary>
     public int Parent { get; init; } = -1;
+
+    /// <summary>Cities the attacker set out to take.</summary>
+    public List<int> Goals { get; } = [];
+    /// <summary>War score from the attacker's side, −100 to 100: battles, captures and holding the goals push it up; time pushes it down.</summary>
+    public double Score { get; set; }
+    /// <summary>Cities the attacker took from the defender in this war (returned if the defender wins).</summary>
+    public List<int> Taken { get; } = [];
+    /// <summary>Set by the peace treaty: who won and on what terms.</summary>
+    public string? Result { get; set; }
 }
 
 public sealed record WarRecord(string Name, int A, int B, int Start, int End, int CapturesA, int CapturesB, double Dead, string Result, string How);

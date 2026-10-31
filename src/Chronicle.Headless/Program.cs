@@ -21,7 +21,20 @@ for (int run = 0; run < opts.Runs; run++)
     Console.WriteLine($"== seed {seed} ==");
     for (int y = 0; y < opts.Years; y++)
     {
-        w.AdvanceYears(1);
+        if (opts.Check)
+        {
+            // Step month by month and stop at the first city whose tile has a different owner.
+            for (int m = 0; m < 12; m++)
+            {
+                w.Step();
+                var bad = w.Cities.FirstOrDefault(c => w.Owner[World.Idx(c.X, c.Y)] != c.Nation);
+                if (bad == null) continue;
+                Console.WriteLine($"!! {w.Year}y tick {w.Tick}: city {bad.Name} (#{bad.Id}) belongs to {bad.Nation} but its tile is owned by {w.Owner[World.Idx(bad.X, bad.Y)]}");
+                foreach (var e in w.History.Where(e => e.Year >= w.Year - 1).TakeLast(12)) Console.WriteLine($"   {e.Year} {e.Type}: {EventText.Format(e)}");
+                return;
+            }
+        }
+        else w.AdvanceYears(1);
         if (w.Year % 100 == 0 || y == opts.Years - 1) PrintCentury(w);
         if (csv != null && w.Year % 10 == 0) WriteCsv(csv, w);
     }
@@ -30,6 +43,14 @@ for (int run = 0; run < opts.Runs; run++)
     var counts = w.History.GroupBy(e => e.Type).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}");
     Console.WriteLine($"   events  {string.Join(" ", counts)}");
     Console.WriteLine($"   people  {w.People.Count} (famous generals {w.People.Count(p => p.Famous)}), wars ended {w.WarRecords.Count}");
+    var roots = w.WarRecords.Where(r => r.How.Contains("조약")).ToList();
+    if (roots.Count > 0)
+    {
+        string Bucket(string how) => how.Contains("현상 유지") ? "stalemate" : how.Contains("반환") || how.Contains("배상") || how.Contains("독립 인정") ? "defender" : "attacker";
+        var buckets = roots.GroupBy(r => Bucket(r.How)).Select(g => $"{g.Key}:{g.Count()}");
+        Console.WriteLine($"   treaties {roots.Count} ({string.Join(" ", buckets)}), avg length {roots.Average(r => r.End - r.Start):0.0}y, avg dead {roots.Average(r => r.Dead):N0}");
+        foreach (var r in roots.TakeLast(3)) Console.WriteLine($"     {r.Name}: {r.How} · {r.Result} · {r.End - r.Start}y · {r.Dead:N0} dead");
+    }
     Console.WriteLine($"   alliances {w.Alliances.Count} formed, {w.Alliances.Count(a => a.Active)} active, largest {(w.Alliances.Count > 0 ? w.Alliances.Max(a => a.PeakMembers) : 0)} members");
     Console.WriteLine($"   chapters {string.Join(" / ", w.Chapters().Select(c => $"{c.Title} {c.Start}-{c.End}"))}");
     Console.WriteLine($"   hash {w.StateHash():x16}  time {sw.ElapsedMilliseconds} ms");
@@ -68,6 +89,7 @@ sealed class Options
     public string? DataDir;
     public string? Csv;
     public bool Story;
+    public bool Check;
 
     public static Options Parse(string[] args)
     {
@@ -83,6 +105,7 @@ sealed class Options
                 case "--data": o.DataDir = Next(); break;
                 case "--csv": o.Csv = Next(); break;
                 case "--story": o.Story = true; break;
+                case "--check": o.Check = true; break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
         }

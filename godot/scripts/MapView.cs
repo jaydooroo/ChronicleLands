@@ -217,9 +217,17 @@ public partial class MapView : Node2D
 
         float scale = Mathf.Sqrt(s / 5f) / zoom * CitySize;
         DrawAlliances(px);
+        var goals = world.Wars.SelectMany(w => w.Goals).ToHashSet();
 
         foreach (var c in world.Cities)
         {
+            if (goals.Contains(c.Id))
+            {
+                // A war goal: a slowly pulsing red ring, so it is clear what the fighting is about.
+                var gr = CityRect(c, zoom);
+                float pulse = 0.75f + 0.25f * Mathf.Sin((float)now * 3);
+                DrawArc(gr.GetCenter(), Math.Max(gr.Size.X, TS * 1.4f) * 0.75f, 0, Mathf.Tau, 40, new Color(0.94f, 0.3f, 0.22f, 0.8f * pulse), Math.Max(2 * px, TS * 0.1f));
+            }
             var n = world.Nations[c.Nation];
             var rect = CityRect(c, zoom);
             bool settling = Units.Settling.Contains(c.Id);
@@ -233,6 +241,14 @@ public partial class MapView : Node2D
                     DrawRect(new Rect2(rect.Position + new Vector2(k * 0.5f * z, -fl * z * 0.6f), new Vector2(Math.Max(1.5f * px, z * 0.35f), Math.Max(1.5f * px, z * 0.5f + fl * z * 0.4f))),
                         k % 2 == 1 ? new Color("f08a4b") : new Color("ffd36b"));
                 }
+            }
+            if (c.SiegeProgress > 0.01)
+            {
+                // How close the besiegers are to breaking in; the city falls when the bar fills.
+                float bw = Math.Max(rect.Size.X, TS * 1.2f), bh = Math.Max(2.5f * px, TS * 0.16f);
+                var bp = new Vector2(rect.GetCenter().X - bw / 2, rect.End.Y + bh);
+                DrawRect(new Rect2(bp - new Vector2(px, px), new Vector2(bw + 2 * px, bh + 2 * px)), Palette.Ink);
+                DrawRect(new Rect2(bp, new Vector2(bw * (float)Math.Min(1, c.SiegeProgress), bh)), new Color("f08a4b"));
             }
         }
 
@@ -283,6 +299,8 @@ public partial class MapView : Node2D
             var head = pos * TS;
 
             bool goingHome = a.State is ArmyState.Retreat or ArmyState.Return;
+            bool moving = a.PathIndex < a.Path.Length - 1 && a.State != ArmyState.Siege;
+            bool fighting = a.State == ArmyState.Siege || world.Tick - a.EngagedTick <= 1;
             if (a.PathIndex < a.Path.Length - 1)
             {
                 // Red dashes towards the enemy; grey for a beaten army falling back; green for a peaceful march home.
@@ -305,11 +323,11 @@ public partial class MapView : Node2D
                 int row = k / 4;
                 float colOff = k % 4 - 1.5f;
                 var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
-                float bob = Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 0.6f;
+                float bob = moving ? Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 0.6f : 0;
                 var foot = sp - new Vector2(0, bob);
-                // The front soldier is the general when the army has one. Besiegers swing at the walls; the rest march in step.
+                // The front soldier is the general when the army has one. Fighters swing, marchers walk in step, a mustered or posted army stands in ranks.
                 var role = k == 0 && a.General >= 0 ? Role.General : Role.Soldier;
-                int frame = a.State == ArmyState.Siege ? Sprites.ActFrame(now, k) : Sprites.WalkFrame(now * (goingHome ? 0.7 : 1), k + a.Id);
+                int frame = fighting ? Sprites.ActFrame(now, k) : moving ? Sprites.WalkFrame(now * (goingHome ? 0.7 : 1), k + a.Id) : 0;
                 var person = Sprites.Person(n.Race, role, frame);
                 Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f, flip: dir.X < -0.1f);
             }

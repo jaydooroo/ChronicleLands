@@ -138,10 +138,10 @@ public sealed class TuskRules : IRaceRules
                 if (w.Strength(M) < w.Strength(n) * 0.8 && w.Rng.Chance(0.25)) w.Absorb(n, M);
             }
 
-        if (w.WarsOf(n) == 0 && n.Cities.Count > 0)
+        if (w.WarsOf(n) == 0 && n.Cities.Count > 0 && n.PeaceUntil <= w.Year && n.MobilizeTarget < 0)
         {
             double fill = n.Cities.Average(c => c.Pop / Math.Max(1, c.Cap));
-            if (fill > 0.9 && w.Rng.Chance(0.12))
+            if (fill > 0.9 && w.Rng.Chance(0.06))
             {
                 Nation? target = null;
                 double weakest = double.MaxValue;

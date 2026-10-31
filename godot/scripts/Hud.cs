@@ -70,12 +70,13 @@ public partial class Hud : Control
         "[b]1년 = 12개월.[/b] 1× 속도에서 1초가 1년입니다. 군대는 매달, 경제·연구·외교는 매년 움직입니다.\n\n" +
         "[font_size=17][b]군대와 전쟁[/b][/font_size]\n" +
         "• [b]수비대[/b]: 평소에도 도시마다 창병이 서 있습니다. 수도 3명, 국경 도시 2명, 그 외 1명이며 전쟁 중인 국경 도시는 1명이 더 섭니다.\n" +
-        "• [b]출정[/b]: 전쟁이 선포되면 적과 가장 가까운 도시에서 군대가 꾸려집니다. 그 도시 인구의 일부가 병사가 됩니다. 병력은 인구, 시대, 종족의 무력, 지도자와 정치 체제에 따라 정해집니다.\n" +
-        "• [b]행군[/b]: 군대는 가장 가까운 적 도시를 향해 걷습니다. 빨간 점선이 가는 길입니다. 깃발 위 글자는 병력과 상태입니다.\n" +
-        "• [b]전투[/b]: 적 군대와 마주치면 싸웁니다. 진 쪽은 병력의 절반 이상을 잃고 [b]흰 깃발을 내린 채 고향으로 퇴각[/b]합니다(회색 점선). 너무 약해졌거나 퇴각하다 다시 잡히면 전멸합니다.\n" +
-        "• [b]지형[/b]: 인간은 평지, 실반은 숲, 바위족은 산, 엄니족은 초원과 사막에서 더 강합니다. 자기 영토에서 싸우면 유리합니다.\n" +
-        "• [b]공성[/b]: 적 도시에 닿으면 매달 공격합니다. 수도와 산 위의 도시는 단단합니다. 이기면 도시와 그 주변 땅을 빼앗습니다.\n" +
-        "• [b]종전[/b]: 시간이 지날수록 평화 조약 가능성이 커집니다. 전쟁이 끝나면 군대는 [b]초록 점선을 따라 집으로 걸어가[/b] 도시에 합류합니다.\n\n" +
+        "• [b]집결[/b]: 전쟁은 갑자기 터지지 않습니다. 침략국은 먼저 국경 도시에 군대를 모읍니다(노란 [b]집결[/b] 깃발). 1~2년 뒤에도 사이가 나쁘고 힘이 앞서면 선전포고하고, 형세가 바뀌면 군대를 물립니다. 신의 [b]평화[/b]로 집결을 풀 수 있습니다.\n" +
+        "• [b]전쟁 목표[/b]: 선전포고와 함께 노리는 도시 1~2곳이 정해집니다. 지도에서 [b]빨간 고리[/b]가 깜빡이는 도시입니다. 공격군은 목표로 행군하고, 방어군은 목표 앞을 지킵니다(파란 [b]방어[/b] 깃발, 방어 시 전투력 +25%).\n" +
+        "• [b]전투[/b]: 적 군대와 붙으면 몇 달씩 싸우며 서로 병력을 잃습니다. 병력이 처음의 절반 아래로 떨어진 쪽은 [b]흰 깃발을 내리고 퇴각[/b]합니다(회색 점선). 지형과 자기 영토가 유리함을 줍니다.\n" +
+        "• [b]공성[/b]: 도시 아래 [b]주황 막대[/b]가 공성 진행도입니다. 다 차면 함락됩니다. 수도와 산 위의 도시는 오래 버팁니다. 공격군이 너무 약해지면 포위를 풉니다.\n" +
+        "• [b]전쟁 점수[/b]: 승리한 전투, 함락, 목표를 오래 쥐고 있는 것이 점수를 올리고, 시간은 방어 측 편입니다. 국가 정보 창에서 점수 막대를 볼 수 있습니다.\n" +
+        "• [b]조약[/b]: 점수가 한쪽으로 기울면 조약으로 끝납니다. 공격 측 승리는 [b]목표 도시 할양과 10년 조공[/b], 방어 측 승리는 [b]점령지 반환과 5년 배상[/b], 오래 교착되면 [b]현상 유지[/b]. 이후 20년 휴전과 15년 평화가 이어지고, 군대는 초록 점선을 따라 귀환합니다.\n" +
+        "• [b]지형[/b]: 인간은 평지, 실반은 숲, 바위족은 산, 엄니족은 초원과 사막에서 더 강합니다.\n\n" +
         "[font_size=17][b]동맹[/b][/font_size]\n" +
         "공동의 적이 있는 우호국끼리 동맹을 맺습니다. 동맹국은 서로 싸우지 않고, 자원과 기술을 나누며, 공격받으면 함께 참전합니다. 지도에서 수도를 잇는 점선이 동맹입니다.\n\n" +
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
@@ -442,6 +443,22 @@ public partial class Hud : Control
         if (world.AllianceOf(n) is { } al)
             sb.AppendLine($"{Muted("동맹")} [color=#{Palette.Hex(AllianceColor(al))}]{Escape(al.Name)}[/color] ({al.Founded}년~) · {string.Join(", ", world.AlliesOf(n).Select(N))}");
         else sb.AppendLine($"{Muted("동맹")} 없음");
+        if (n.MobilizeTarget >= 0)
+            sb.AppendLine($"[color=#e8c45a]{N(world.Nations[n.MobilizeTarget])} 국경에 군대 집결 중 ({n.MobilizeUntil}년 결정)[/color]");
+        if (n.TributeTo >= 0 && n.TributeUntil > world.Year)
+            sb.AppendLine($"{Muted("조공")} {N(world.Nations[n.TributeTo])}에 연구의 15% ({n.TributeUntil}년까지)");
+        foreach (var w in world.Wars.Where(w => w.A == n.Id || w.B == n.Id))
+        {
+            // The score bar reads from this nation's side: full means it is about to win the treaty.
+            bool attacker = w.A == n.Id;
+            double mine = attacker ? w.Score : -w.Score;
+            int filled = (int)Math.Round(Math.Clamp((mine + 100) / 200, 0, 1) * 20);
+            var barColor = mine >= 0 ? Palette.Peace : Palette.War;
+            string goals = string.Join(", ", w.Goals.Select(g => world.CityById(g)).Where(c => c != null).Select(c => c!.Name + (c.Nation == w.A ? "(점령)" : "")));
+            sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}][b]{Escape(w.Name)}[/b][/color] {Muted($"{w.Start}년~ · {(attacker ? "공격" : "방어")}")}");
+            if (goals.Length > 0) sb.AppendLine($"  {Muted("목표")} {goals}");
+            sb.AppendLine($"  [color=#{Palette.Hex(barColor)}]{new string('█', filled)}[/color]{Muted(new string('░', 20 - filled))} {Muted("점수")} {mine:+0;-0;0}");
+        }
         var rel = n.Neighbors.Select(m => world.Nations[m]).Where(m => m.Alive)
             .Concat(world.Wars.Where(w => w.A == n.Id || w.B == n.Id).Select(w => world.Nations[w.A == n.Id ? w.B : w.A]))
             .Distinct().Take(8);

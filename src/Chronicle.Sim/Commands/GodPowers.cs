@@ -144,6 +144,13 @@ public sealed partial class World
             {
                 if (owner == null) return new(false, "국가의 영토를 클릭하세요.");
                 int ended = 0;
+                // Calm any build-up of troops by this nation or against it.
+                foreach (var m in Nations.Where(m => m.MobilizeTarget >= 0 && (m.Id == owner.Id || m.MobilizeTarget == owner.Id)).ToList())
+                {
+                    m.MobilizeTarget = -1;
+                    foreach (var a in Armies) if (a.Nation == m.Id && a.State == ArmyState.Muster) SendHome(a, ArmyState.Return);
+                    ended++;
+                }
                 foreach (var w in wars.ToList())
                 {
                     if (w.A != owner.Id && w.B != owner.Id) continue;

@@ -126,6 +126,12 @@ public sealed partial class World
                 ? 1 + Math.Min(diff * 2, 1.5) + 0.12 * n.Learned.Count
                 : 1 + Math.Min(diff, 1);
             if (n.InspiredUntil > Year) rp *= 1.5;
+            if (n.TributeTo >= 0 && n.TributeUntil > Year && Nations[n.TributeTo].Alive)
+            {
+                // A beaten nation hands part of its learning (scholars, books, gold for academies) to the victor.
+                Nations[n.TributeTo].Rp += rp * 0.15;
+                rp *= 0.85;
+            }
             n.RpRate = rp;
             n.Rp += rp;
             if (n.Rp < next.Cost) continue;

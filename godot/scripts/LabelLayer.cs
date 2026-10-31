@@ -62,6 +62,8 @@ public partial class LabelLayer : Node2D
                 ArmyState.Siege => ("공성", new Color("f08a4b")),
                 ArmyState.Retreat => ("퇴각", new Color("b0aca0")),
                 ArmyState.Return => ("귀환", new Color("74b592")),
+                ArmyState.Muster => ("집결", new Color("e8c45a")),
+                ArmyState.Defend => (World.Tick - a.EngagedTick <= 1 ? "방어전" : "방어", new Color("8fc3e8")),
                 _ => ("행군", Palette.Of(World.Nations[a.Nation])),
             };
             string plaque = $"{Soldiers(a.Str)} · {state}";

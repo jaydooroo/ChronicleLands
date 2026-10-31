@@ -38,7 +38,9 @@ public static class EventText
             EventType.EraFirst => $"{sage}{Aj("이", "가")} 세계 최초로 {Era(e.Text)}({e.Num:0}단계)에 들어섰다.",
             EventType.ResearchStalled => $"{A}의 학자들이 {Era(e.Text)}{Josa(Era(e.Text), "을", "를")} 눈앞에 두었지만 {J(e.Text2, "이", "가")} 부족해 발전이 멈췄다.",
             EventType.Colony => $"{Aj("이", "가")} 바다를 건너 식민 도시 {J(e.City, "을", "를")} 세웠다.",
-            EventType.WarDeclared => $"{Aj("이", "가")} {B}에 전쟁을 선포했다. {e.War}의 시작이다. {WarReason(e)}",
+            EventType.WarDeclared => $"{Aj("이", "가")} {B}에 전쟁을 선포했다. {e.War}의 시작이다. {WarReason(e)}{(e.City.Length > 0 ? $" 목표는 {e.City}." : "")}",
+            EventType.Mobilized => $"{Aj("이", "가")} {B}{Josa(e.BName, "과", "와")}의 국경 도시 {e.City}에 군대를 모으고 있다. 전운이 감돈다.",
+            EventType.StoodDown => $"{Aj("이", "가")} 군대를 물렸다. {(e.BName.Length > 0 ? B + Josa(e.BName, "과", "와") + "의 " : "")}전쟁은 피했다.",
             EventType.WarEnded =>
                 $"{Aj("과", "와")} {B} 사이의 {J(e.War, "이", "가")} {(e.Num > 0 ? $"{e.Num:0}년 만에" : "같은 해에")} 끝났다({e.Text}). " +
                 $"{(e.Count > 0 ? $"도시 {e.Count}곳이 주인을 바꿨고, " : "")}전사자는 약 {e.Num2:N0}명. {e.Text2}.",

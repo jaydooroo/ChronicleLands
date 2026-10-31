@@ -45,6 +45,7 @@ public partial class Main : Node
     string? shotPath;
     int shotFrames = -1, shotAt = 30;
     float focusZoom;
+    bool focusWar;
     bool startWhole, demoBattle;
 
     public override void _Ready()
@@ -86,6 +87,7 @@ public partial class Main : Node
                 case "--whole": startWhole = true; break;
                 case "--shotat": shotAt = int.Parse(value); break;
                 case "--demo-battle": demoBattle = true; break;
+                case "--war": focusWar = true; break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }
@@ -102,7 +104,8 @@ public partial class Main : Node
             hud.Refresh();
             OpeningView();
         }
-        if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
+        if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
+        else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
         hud.SyncSpeed(speed);
     }
@@ -167,6 +170,22 @@ public partial class Main : Node
         cam.Zoom = new Vector2(zoom, zoom);
         cam.Position = new Vector2((c.X + 0.5f) * MapView.TS, (c.Y + 0.5f) * MapView.TS) + new Vector2(206, 0) / zoom;
         Select(top.Id);
+    }
+
+    /// <summary>Runs on until a war with goals is under way, then centres on its first goal and selects the defender, for screenshots.</summary>
+    void FocusOnWar(float zoom)
+    {
+        for (int t = 0; t < 1200 && !World.Wars.Any(w => w.Goals.Count > 0 && w.Kind != Chronicle.Sim.Entities.WarKind.Independence && World.Armies.Any(a => !a.Dead && a.Nation == w.A)); t++) World.Step();
+        for (int t = 0; t < 8; t++) World.Step();
+        World.Cues.Clear();
+        AfterTicks();
+        units.Sync();
+        var war = World.Wars.Where(w => w.Goals.Count > 0).OrderBy(w => w.Kind == Chronicle.Sim.Entities.WarKind.Independence).FirstOrDefault();
+        if (war == null || World.CityById(war.Goals[0]) is not { } c) { FocusOnLargestCapital(zoom); return; }
+        cam.Zoom = new Vector2(zoom, zoom);
+        cam.Position = new Vector2((c.X + 0.5f) * MapView.TS, (c.Y + 0.5f) * MapView.TS) + new Vector2(206, 0) / zoom;
+        Select(war.B);
+        hud.Refresh();
     }
 
     /// <summary>Keeps the view centre over the map so the world can't be scrolled away.</summary>
@@ -485,7 +504,9 @@ public partial class Main : Node
             {
                 Chronicle.Sim.Entities.ArmyState.Siege => $"{World.CityById(a.Target)?.Name} 공성 중",
                 Chronicle.Sim.Entities.ArmyState.Retreat => $"패배 후 {World.CityById(a.Home)?.Name}(으)로 퇴각 중",
-                Chronicle.Sim.Entities.ArmyState.Return => $"전쟁이 끝나 {World.CityById(a.Home)?.Name}(으)로 귀환 중",
+                Chronicle.Sim.Entities.ArmyState.Return => $"{World.CityById(a.Home)?.Name}(으)로 귀환 중",
+                Chronicle.Sim.Entities.ArmyState.Muster => $"{World.NameOf(World.Nations[a.Enemy])} 국경에 집결 중 · 선전포고를 기다린다",
+                Chronicle.Sim.Entities.ArmyState.Defend => $"목표가 된 {World.CityById(a.Target)?.Name} 앞을 지키는 중",
                 _ => $"{World.NameOf(World.Nations[a.Enemy])}의 {World.CityById(a.Target)?.Name}(으)로 행군 중",
             };
             lines.Add($"{World.NameOf(World.Nations[a.Nation])} 군대 · {LabelLayer.Soldiers(a.Str)}");

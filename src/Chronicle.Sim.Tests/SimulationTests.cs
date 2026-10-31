@@ -105,8 +105,10 @@ public class InvariantTests
             foreach (var a in w.Armies.Where(a => !a.Dead))
             {
                 Assert.True(w.Nations[a.Nation].Alive, $"Army {a.Id} belongs to a fallen nation");
-                if (a.State is ArmyState.March or ArmyState.Siege)
-                    Assert.True(w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} marches in a war that has ended");
+                if (a.State is ArmyState.March or ArmyState.Siege or ArmyState.Defend)
+                    Assert.True(w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} fights in a war that has ended");
+                else if (a.State == ArmyState.Muster)
+                    Assert.True(w.Nations[a.Nation].MobilizeTarget == a.Enemy || w.AtWar(a.Nation, a.Enemy), $"Army {a.Id} musters with no war coming");
                 else
                     Assert.True(w.CityById(a.Home)?.Nation == a.Nation, $"Army {a.Id} is heading to a home it does not hold");
             }
@@ -156,6 +158,44 @@ public class ArmyTests
         }
         Assert.True(retreats > 0, "No beaten army ever fell back");
         Assert.True(returns > 0, "No army ever marched home after a war");
+    }
+
+    [Fact]
+    public void WarsAreFewerHaveGoalsAndEndInTreaties()
+    {
+        var w = new World(Data, 2);
+        int withGoals = 0, declared = 0, mobilized = 0;
+        w.EventRaised += e =>
+        {
+            if (e.Type == EventType.WarDeclared) { declared++; if (e.City.Length > 0) withGoals++; }
+            if (e.Type == EventType.Mobilized) mobilized++;
+        };
+        w.AdvanceYears(500);
+        Assert.InRange(declared, 5, 90);
+        Assert.Equal(declared, withGoals);
+        Assert.True(mobilized > 0, "No nation ever massed troops before a war");
+        var treaties = w.WarRecords.Where(r => r.How.Contains("조약")).ToList();
+        Assert.NotEmpty(treaties);
+        Assert.Contains(treaties, r => r.How.Contains("할양") || r.How.Contains("조공"));
+        Assert.Contains(treaties, r => r.How.Contains("배상") || r.How.Contains("반환") || r.How.Contains("독립"));
+        Assert.True(treaties.Average(r => r.Dead) < 100_000, "Wars kill implausibly many");
+    }
+
+    [Fact]
+    public void GodTruceEndsAWarAsItStands()
+    {
+        var w = new World(Data, 31);
+        w.AdvanceYears(150);
+        var a = w.Nations.First(n => n.Alive && n.Cities.Count > 0);
+        var b = w.Nations.First(n => n.Alive && n.Id != a.Id && n.Cities.Count > 0 && !w.Allied(a.Id, n.Id) && !w.AtWar(a.Id, n.Id));
+        Assert.True(w.Apply(GodPower.War, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+        var war = w.WarBetween(a.Id, b.Id)!;
+        Assert.NotEmpty(war.Goals);
+        w.AdvanceYears(1);
+        if (!w.AtWar(a.Id, b.Id)) return; // already decided by a treaty
+        Assert.True(w.Apply(GodPower.Truce, a.Cities[0].X, a.Cities[0].Y, 0, b.Cities[0].X, b.Cities[0].Y).Ok);
+        Assert.Contains(w.WarRecords, r => r.Name == war.Name && r.How.Contains("신의 중재"));
+        Assert.True(w.InTruce(a.Id, b.Id));
     }
 }
 

@@ -30,58 +30,51 @@ public sealed partial class World
             SetRelation(A, B, r);
             r = GetRelation(A, B);
             if (war || InTruce(A.Id, B.Id) || Allied(A.Id, B.Id)) continue;
+            if (A.MobilizeTarget >= 0 || B.MobilizeTarget >= 0) continue;
 
+            // Wars no longer start on the spot: the aggressor first masses troops on the border (see Mobilize).
             foreach (var (X, Y) in new[] { (A, B), (B, A) })
             {
-                // A target's allies deter attacks: they count at half strength.
+                if (X.PeaceUntil > Year) continue;
                 double ag = Eff(X, Stat.Aggr), sX = StrengthWithAllies(X), sY = StrengthWithAllies(Y);
-                if (RaceOf(X).Key == "stonekin" && X.StalledRes > 0 && Y.Res.Contains(X.StalledRes) && r < 15 && Rng.Chance(0.1))
+                if (RaceOf(X).Key == "stonekin" && X.StalledRes > 0 && Y.Res.Contains(X.StalledRes) && r < 15 && Rng.Chance(0.06))
                 {
-                    DeclareWar(X, Y, WarKind.Mine, Data.Resources[X.StalledRes].Name);
+                    Mobilize(X, Y, WarKind.Mine, Data.Resources[X.StalledRes].Name);
                     break;
                 }
-                if (r < -35 && Rng.Chance(ag * 0.12) && sX > sY * 0.75) { DeclareWar(X, Y, WarKind.Border); break; }
-                if (r < 0 && ag > 0.6 && sX > sY * 2.2 && Rng.Chance(0.06)) { DeclareWar(X, Y, WarKind.Conquest); break; }
+                if (r < -45 && Rng.Chance(ag * 0.07) && sX > sY * 0.8) { Mobilize(X, Y, WarKind.Border); break; }
+                if (r < -10 && ag > 0.6 && sX > sY * 2.5 && Rng.Chance(0.04)) { Mobilize(X, Y, WarKind.Conquest); break; }
             }
         }
 
-        foreach (var w in wars.ToList())
-        {
-            var A = Nations[w.A];
-            var B = Nations[w.B];
-            if (!A.Alive || !B.Alive) { EndWar(w, ""); continue; }
-            double p = 0.03 + (Year - w.Start) * 0.012;
-            if (Data.Traits[A.Leader.Trait].Name == "평화주의자" || Data.Traits[B.Leader.Trait].Name == "평화주의자") p += 0.05;
-            if (Rng.Chance(p)) MakePeace(A, B, false);
-        }
+        ResolveMobilizations();
+        AdvanceWars();
     }
 
     internal War DeclareWar(Nation x, Nation y, WarKind kind, string extra = "")
     {
+        if (x.MobilizeTarget == y.Id) x.MobilizeTarget = -1;
         var w = StartWar(x, y, kind, extra);
         AddGrudge(y, x.Id, 15);
-        Emit(EventType.WarDeclared, 1, x, y, war: w.Name, text: kind.ToString(), text2: extra);
+        string goals = string.Join(", ", w.Goals.Select(g => CityById(g)?.Name).Where(s => s != null));
+        Emit(EventType.WarDeclared, 1, x, y, war: w.Name, text: kind.ToString(), text2: extra, city: goals);
         CallToArms(w);
         return w;
     }
 
-    /// <summary>Ends a war and every ally war that joined it, with a truce between each pair.</summary>
+    /// <summary>Ends the war between two nations as it stands (used by the god's truce and when a side gives up).</summary>
     internal void MakePeace(Nation a, Nation b, bool byGod)
     {
         var w = WarBetween(a.Id, b.Id);
         if (w == null) return;
-        var family = wars.Where(x => x == w || x.Parent == w.Id).ToList();
-        foreach (var x in family)
+        if (w.Parent >= 0)
         {
-            var A = Nations[x.A];
-            var B = Nations[x.B];
-            truceUntil[Key(A.Id, B.Id)] = Year + 15;
-            SetRelation(A, B, Math.Max(GetRelation(A, B), -10));
-            foreach (var army in Armies)
-                if (!army.Dead && ((army.Nation == A.Id && army.Enemy == B.Id) || (army.Nation == B.Id && army.Enemy == A.Id)))
-                    SendHome(army, ArmyState.Return);
+            // Only this ally's front closes; the war it joined goes on.
+            truceUntil[Key(a.Id, b.Id)] = Year + 15;
+            EndWar(w, byGod ? "신의 뜻" : "단독 강화");
+            return;
         }
-        EndWar(w, byGod ? "신의 뜻" : "평화 조약");
+        Conclude(w, Outcome.StatusQuo, byGod);
     }
 
     internal void AddGrudge(Nation holder, int other, double amount)

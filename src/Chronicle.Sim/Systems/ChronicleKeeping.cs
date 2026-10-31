@@ -85,6 +85,7 @@ public sealed partial class World
         var w = new War { Id = nextWarId++, A = x.Id, B = y.Id, Start = Year, Name = name, Kind = kind, Parent = parent?.Id ?? -1 };
         wars.Add(w);
         warByKey[Key(x.Id, y.Id)] = w;
+        ChooseGoals(w, extra);
         return w;
     }
 
@@ -99,7 +100,7 @@ public sealed partial class World
         var a = Nations[w.A];
         var b = Nations[w.B];
         int ca = w.Captures[0], cb = w.Captures[1];
-        string result = ca > cb ? $"{NameOf(a)}의 승리" : cb > ca ? $"{NameOf(b)}의 승리" : "무승부";
+        string result = w.Result ?? (ca > cb ? $"{NameOf(a)}의 승리" : cb > ca ? $"{NameOf(b)}의 승리" : "무승부");
         WarRecords.Add(new WarRecord(w.Name, w.A, w.B, w.Start, Year, ca, cb, Math.Round(w.Dead), result, how));
         if (how.Length == 0) return;
         bool big = w.Dead > 4000 || ca + cb >= 2;
