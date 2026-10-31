@@ -69,7 +69,8 @@ public sealed partial class World
                 var t = (Terrain)Terr[i];
                 if (t == Terrain.Shallow) f += n.Era >= 1 ? 0.45 : 0.3;
                 else if (Owner[i] == n.Id)
-                    f += (race.Key == "sylvan" && t == Terrain.Forest ? 1 : Fert(t)) * (0.5 + 0.5 * race.Pref[(int)t]);
+                    f += (race.Key == "sylvan" && t == Terrain.Forest ? 1 : Fert(t)) * (0.5 + 0.5 * race.Pref[(int)t])
+                       + (IsRiver(i) ? 0.5 : 0); // river banks are rich farmland
             }
         double cap = f * 11 * (1 + n.Era * 0.35) + 12;
         if (c.Has(StructureKind.Market)) cap *= 1.12;

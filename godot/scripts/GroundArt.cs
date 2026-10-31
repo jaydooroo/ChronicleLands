@@ -24,6 +24,9 @@ public sealed class GroundArt
 
     readonly World w;
     readonly byte[] used = new byte[World.N];
+    /// <summary>Ground pixels painted as river, so roads crossing them get bridges.</summary>
+    readonly bool[] riverPix = new bool[GW * GH];
+    static readonly Color RiverWater = new("4f86a8"), RiverLight = new("8cc0d8"), RiverBank = new("5f6a46");
 
     static readonly Color TreeDark = new("2b4a30"), TreeMid = new("3d6a44"), TreeLight = new("5b8a58"), Trunk = new("5a3a22");
     static readonly Color Soil = new("7a5a36"), Wheat = new("c2b04e"), Greens = new("7aa83a"), Road = new("8a6a44");
@@ -173,6 +176,48 @@ public sealed class GroundArt
                 PaintSurf(i, tx, ty, ox, oy, b);
                 break;
         }
+        if (w.IsRiver(i)) PaintRiver(i, tx, ty);
+    }
+
+    /// <summary>
+    /// A river tile: from a wandering point near its middle, a channel runs to the edge it flows out of and to every
+    /// edge a tributary flows in by. Edge crossings are shared with the neighbour, so the channel joins up; it widens
+    /// with the water it carries and has a darker bank and a glint of light.
+    /// </summary>
+    void PaintRiver(int i, int tx, int ty)
+    {
+        int ox = tx * P, oy = ty * P;
+        var mid = new Vector2(3.5f + (Rand(tx, ty, 300) - 0.5f) * 2.2f, 3.5f + (Rand(tx, ty, 301) - 0.5f) * 2.2f);
+        float width = 2f + Math.Min(2.6f, w.RiverFlow[i] / 7f);
+        var ends = new List<(Vector2 at, float width)>();
+        void ToNeighbour(int j, float wdt)
+        {
+            int dx = j % World.W - tx, dy = j / World.W - ty;
+            if (Math.Abs(dx) + Math.Abs(dy) != 1) return;
+            // The crossing point along the shared edge, the same for both tiles.
+            int a = Math.Min(i, j), b2 = Math.Max(i, j);
+            float along = 3.5f + (Rand(a, b2, 302) - 0.5f) * 3f;
+            var edge = dx != 0 ? new Vector2(dx > 0 ? 7.99f : 0f, along) : new Vector2(along, dy > 0 ? 7.99f : 0f);
+            ends.Add((edge, wdt));
+        }
+        ToNeighbour(w.RiverNext[i], width);
+        foreach (int j in new[] { i - 1, i + 1, i - World.W, i + World.W })
+            if (j >= 0 && j < World.N && w.RiverNext[j] == i) ToNeighbour(j, 2f + Math.Min(2.6f, w.RiverFlow[j] / 7f));
+        foreach (var (at, wdt) in ends)
+            for (float t = 0; t <= 1; t += 0.08f)
+            {
+                var c = mid.Lerp(at, t);
+                float r = wdt / 2;
+                for (int py = (int)(c.Y - r - 1); py <= (int)(c.Y + r + 1); py++)
+                    for (int px = (int)(c.X - r - 1); px <= (int)(c.X + r + 1); px++)
+                    {
+                        if (px < 0 || py < 0 || px >= P || py >= P) continue;
+                        float d = new Vector2(px + 0.5f, py + 0.5f).DistanceTo(c);
+                        int gx = ox + px, gy = oy + py;
+                        if (d <= r) { Put(gx, gy, Rand(gx, gy, 303) < 0.12f ? RiverLight : RiverWater); riverPix[gy * GW + gx] = true; }
+                        else if (d <= r + 0.8f && !riverPix[gy * GW + gx]) Put(gx, gy, RiverBank);
+                    }
+            }
     }
 
     void DrawTree(int x0, int y0, float variant)
@@ -283,6 +328,7 @@ public sealed class GroundArt
     }
 
     readonly HashSet<int> roadTiles = [];
+    static readonly Color Plank = new("a8845a"), Rail = new("4a3424");
 
     /// <summary>A small packed-earth square with a stone well in the middle.</summary>
     void DrawSquare(int tx, int ty)
@@ -309,9 +355,19 @@ public sealed class GroundArt
             roadTiles.Add(tile);
             if (w.Terr[tile] > (byte)Terrain.Shallow)
             {
-                PutDecor(ax, ay, col);
-                PutDecor(ax + 1, ay, col);
-                PutDecor(ax, ay + 1, col with { A = 0.5f });
+                bool overRiver = ax >= 0 && ay >= 0 && ax < GW && ay < GH && riverPix[ay * GW + ax];
+                if (overRiver)
+                {
+                    // A little wooden bridge: planks with a dark rail either side.
+                    PutDecor(ax, ay, Plank); PutDecor(ax + 1, ay, Plank); PutDecor(ax, ay + 1, Plank); PutDecor(ax + 1, ay + 1, Plank);
+                    PutDecor(ax - 1, ay, Rail); PutDecor(ax + 2, ay, Rail); PutDecor(ax, ay - 1, Rail); PutDecor(ax + 1, ay + 2, Rail);
+                }
+                else
+                {
+                    PutDecor(ax, ay, col);
+                    PutDecor(ax + 1, ay, col);
+                    PutDecor(ax, ay + 1, col with { A = 0.5f });
+                }
             }
             if (ax == bx && ay == by) break;
             int e2 = 2 * err;

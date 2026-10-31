@@ -25,6 +25,11 @@ public sealed partial class World
     public float[] Shade { get; } = new float[N];
     public short[] Owner { get; } = new short[N];
     public int[] CityAt { get; } = new int[N];
+    /// <summary>For a river tile, the tile its water flows on to (−1 where there is no river).</summary>
+    public int[] RiverNext { get; } = new int[N];
+    /// <summary>How many river tiles drain through each river tile: small near the source, large near the mouth.</summary>
+    public byte[] RiverFlow { get; } = new byte[N];
+    public bool IsRiver(int i) => RiverNext[i] != -1;
 
     public int Year { get; private set; } = 1;
     public int Tick { get; private set; }
@@ -73,6 +78,7 @@ public sealed partial class World
         FirstEra = new FirstRecord?[data.Eras.Length];
         Array.Fill(Owner, (short)-1);
         Array.Fill(CityAt, -1);
+        Array.Fill(RiverNext, -1);
         WorldGen.Generate(this, seed);
         Rng = new SimRng(seed ^ 0x5EED_F00D_CAFEUL);
         raceRules = data.Races.Select(r => RaceRules.For(r.Key)).ToArray();

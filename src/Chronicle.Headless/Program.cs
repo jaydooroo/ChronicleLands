@@ -19,6 +19,7 @@ for (int run = 0; run < opts.Runs; run++)
     var sw = Stopwatch.StartNew();
     var w = new World(data, seed);
     Console.WriteLine($"== seed {seed} ==");
+    Console.WriteLine($"   rivers: {Enumerable.Range(0, World.N).Count(w.IsRiver)} tiles, {Enumerable.Range(0, World.N).Count(i => w.IsRiver(i) && w.RiverFlow[i] == 1)} sources, longest {Enumerable.Range(0, World.N).Max(i => (int)w.RiverFlow[i])}");
     for (int y = 0; y < opts.Years; y++)
     {
         if (opts.Check)

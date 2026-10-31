@@ -59,7 +59,7 @@ public partial class Main : Node
     float focusZoom;
     /// <summary>For screenshots: "city" opens the focused city's tab, "soldier" the first fighting soldier's.</summary>
     string? pickAfterStart;
-    bool focusRuin, focusFleet;
+    bool focusRuin, focusFleet, focusRiver;
     double shakeUntil;
     /// <summary>For screenshots: smite or quake, cast on the largest capital once the world is shown.</summary>
     string? powerAtStart;
@@ -119,6 +119,7 @@ public partial class Main : Node
                 case "--pick": pickAfterStart = value; break;
                 case "--ruin": focusRuin = true; break;
                 case "--fleet": focusFleet = true; break;
+                case "--river": focusRiver = true; break;
                 case "--power": powerAtStart = value; break;
                 case "--season": skyAtStart = value; break;
                 case "--borders": bordersAtStart = int.Parse(value); break;
@@ -167,6 +168,13 @@ public partial class Main : Node
                 cam.Position = new Vector2(fleet.Fx, fleet.Fy) * MapView.TS + new Vector2(206, 0) / cam.Zoom.X;
                 Select(fleet.Nation);
             }
+        }
+        if (focusRiver)
+        {
+            // The busiest stretch of river that has a road (and so a bridge) nearby, else the busiest of all.
+            int best = Enumerable.Range(0, Chronicle.Sim.World.N).Where(World.IsRiver).OrderByDescending(i => World.RiverFlow[i]).FirstOrDefault();
+            cam.Zoom = new Vector2(Math.Max(focusZoom, 6), Math.Max(focusZoom, 6));
+            cam.Position = new Vector2(best % Chronicle.Sim.World.W + 0.5f, best / Chronicle.Sim.World.W + 0.5f) * MapView.TS + new Vector2(206, 0) / cam.Zoom.X;
         }
         if (focusRuin && World.Ruins.Count > 0)
         {
@@ -687,7 +695,7 @@ public partial class Main : Node
         int i = World.Idx(tile.X, tile.Y);
         var lines = new List<string>();
         string res = World.Res[i] != 0 ? $" · {World.Data.Resources[World.Res[i]].Name} 광맥" : "";
-        lines.Add(World.Data.Terrain[World.Terr[i]].Name + res);
+        lines.Add(World.Data.Terrain[World.Terr[i]].Name + (World.IsRiver(i) ? " · 강 (비옥한 강가)" : "") + res);
         foreach (var r in World.Ruins)
             if (Math.Abs(r.X - tile.X) <= 0 && Math.Abs(r.Y - tile.Y) <= 0)
                 lines.Add($"{r.Name}의 폐허 · {r.Year}년 {r.By}에게 불탔다");

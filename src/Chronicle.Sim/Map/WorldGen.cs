@@ -5,6 +5,7 @@ namespace Chronicle.Sim.Map;
 /// <summary>
 /// Continents from layered value noise, cut into biomes by height, moisture and latitude.
 /// Thresholds are quantiles, so every seed gets roughly the same land/water split.
+/// Rivers then run from the highlands down to the sea.
 /// </summary>
 public static class WorldGen
 {
@@ -72,6 +73,66 @@ public static class WorldGen
                     : 0.84 + 0.3 * Math.Clamp((h - q44) / (q97 - q44), 0, 1);
                 w.Shade[i] = (float)(shade * (0.96 + rng.NextDouble() * 0.08));
             }
+
+        CarveRivers(w, height, q84, rng);
+    }
+
+    /// <summary>
+    /// Rivers rise on high ground and run downhill, always to the lowest neighbour not yet visited, until they reach
+    /// the sea or join another river. A river that cannot find its way down within a short climb is abandoned.
+    /// Each river tile records where its water goes next and how much river has gathered above it.
+    /// </summary>
+    static void CarveRivers(World w, double[] height, double highland, SimRng rng)
+    {
+        const int W = World.W, H = World.H;
+        var sources = Enumerable.Range(0, World.N).Where(i => height[i] > highland && w.Terr[i] > (byte)Terrain.Shallow).ToList();
+        int want = 10 + rng.Next(5), made = 0;
+        for (int attempt = 0; attempt < 80 && made < want && sources.Count > 0; attempt++)
+        {
+            int start = sources[rng.Next(sources.Count)];
+            if (w.RiverNext[start] != -1 || NearRiver(w, start, 3)) continue;
+            var course = new List<int> { start };
+            var seen = new HashSet<int> { start };
+            int cur = start, climbs = 0;
+            bool reached = false;
+            while (course.Count < 140)
+            {
+                int x = cur % W, y = cur / W, best = -1;
+                foreach (int j in new[] { cur - 1, cur + 1, cur - W, cur + W })
+                {
+                    if (j < 0 || j >= World.N || seen.Contains(j) || (j == cur - 1 && x == 0) || (j == cur + 1 && x == W - 1)) continue;
+                    if (best < 0 || height[j] < height[best]) best = j;
+                }
+                if (best < 0) break;
+                if (height[best] > height[cur] && ++climbs > 6) break; // stuck in a hollow
+                if (w.Terr[best] <= (byte)Terrain.Shallow || w.RiverNext[best] != -1) { course.Add(best); reached = true; break; }
+                course.Add(best);
+                seen.Add(best);
+                cur = best;
+            }
+            if (!reached || course.Count < 9) continue;
+            for (int k = 0; k < course.Count - 1; k++) w.RiverNext[course[k]] = course[k + 1];
+            made++;
+        }
+        // How much river flows through each tile, so rivers widen as they go.
+        foreach (int i in Enumerable.Range(0, World.N).Where(i => w.RiverNext[i] != -1))
+        {
+            int cur = i, steps = 0;
+            while (cur >= 0 && w.RiverNext[cur] != -1 && steps++ < 300)
+            {
+                w.RiverFlow[cur] = (byte)Math.Min(255, w.RiverFlow[cur] + 1);
+                cur = w.RiverNext[cur];
+            }
+        }
+    }
+
+    static bool NearRiver(World w, int i, int r)
+    {
+        int x = i % World.W, y = i / World.W;
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+                if (World.InBounds(x + dx, y + dy) && w.RiverNext[World.Idx(x + dx, y + dy)] != -1) return true;
+        return false;
     }
 
     static double Quantile(double[] values, double q)
