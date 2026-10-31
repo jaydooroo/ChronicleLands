@@ -4,7 +4,7 @@
 #   .\play.ps1 -Editor         open the project in the Godot editor
 param(
     [switch]$Editor,
-    [ulong]$Seed = 0
+    [UInt64]$Seed = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +24,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "C# build failed; run 'dotnet build' in the godot folder to see errors." }
 } finally { Pop-Location }
 
-$args = @('--path', (Join-Path $root 'godot'))
-if ($Editor) { $args += '--editor' }
-elseif ($Seed -ne 0) { $args += @('--', "--seed=$Seed") }
-Start-Process -FilePath $godot.FullName -ArgumentList $args
+$godotArgs = @('--path', "`"$(Join-Path $root 'godot')`"")
+if ($Editor) { $godotArgs += '--editor' }
+elseif ($Seed -ne 0) { $godotArgs += @('--', "--seed=$Seed") }
+Start-Process -FilePath $godot.FullName -ArgumentList $godotArgs
