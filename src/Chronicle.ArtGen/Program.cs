@@ -139,6 +139,38 @@ structBody.Save(Path.Combine(outDir, "structures.png"));
 structCloth.Save(Path.Combine(outDir, "structures_cloth.png"));
 wallBody.Save(Path.Combine(outDir, "walls.png"));
 
+// Ships: one row per race, one column per tier.
+var shipBody = new Canvas(BuildingArt.ShipW * BuildingArt.ShipTiers, BuildingArt.ShipH * races.Length);
+var shipCloth = new Canvas(shipBody.Width, shipBody.Height);
+for (int r = 0; r < races.Length; r++)
+    for (int t = 0; t < BuildingArt.ShipTiers; t++)
+    {
+        var (body, cloth) = BuildingArt.PaintShip(races[r], t);
+        shipBody.Blit(body, t * BuildingArt.ShipW, r * BuildingArt.ShipH);
+        shipCloth.Blit(cloth, t * BuildingArt.ShipW, r * BuildingArt.ShipH);
+    }
+shipBody.Save(Path.Combine(outDir, "ships.png"));
+shipCloth.Save(Path.Combine(outDir, "ships_cloth.png"));
+{
+    var sheet = new Canvas(shipBody.Width * 5 + 32, shipBody.Height * 5 + 32);
+    sheet.Fill(Rgba.Hex("2c5a78"));
+    Rgba[] tints = [Rgba.Hex("5fd08a"), Rgba.Hex("e86aa8"), Rgba.Hex("6a8ee8"), Rgba.Hex("e8a04a")];
+    for (int r = 0; r < races.Length; r++)
+    {
+        var rowB = new Canvas(shipBody.Width, BuildingArt.ShipH);
+        var rowC = new Canvas(shipBody.Width, BuildingArt.ShipH);
+        for (int y = 0; y < BuildingArt.ShipH; y++)
+            for (int x = 0; x < shipBody.Width; x++)
+            {
+                rowB.Set(x, y, shipBody.Get(x, r * BuildingArt.ShipH + y));
+                rowC.Set(x, y, shipCloth.Get(x, r * BuildingArt.ShipH + y));
+            }
+        sheet.Blit(rowC, 16, 16 + r * BuildingArt.ShipH * 5, 5, tints[r]);
+        sheet.Blit(rowB, 16, 16 + r * BuildingArt.ShipH * 5, 5);
+    }
+    sheet.Save(Path.Combine(FindRoot(), "docs", "ships_preview.png"));
+}
+
 // Ruins of burned cities, one per race in a column.
 var ruinBody = new Canvas(BuildingArt.RuinW, BuildingArt.RuinH * races.Length);
 for (int r = 0; r < races.Length; r++) ruinBody.Blit(BuildingArt.PaintRuin(races[r]).body, 0, r * BuildingArt.RuinH);

@@ -19,10 +19,10 @@ public enum Role { Villager, Soldier, General }
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, RuinW = 32, RuinH = 20, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, RuinW = 32, RuinH = 20, ShipW = 24, ShipH = 16, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
-    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, ruins = null!, ruinsCloth = null!, cart = null!, cartCloth = null!;
+    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, ruins = null!, ruinsCloth = null!, ships = null!, shipsCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame, int tier), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
@@ -45,6 +45,8 @@ public static class Sprites
         wallsCloth = Load("walls_cloth");
         ruins = Load("ruins");
         ruinsCloth = Load("ruins_cloth");
+        ships = Load("ships");
+        shipsCloth = Load("ships_cloth");
         cart = Load("cart");
         cartCloth = Load("cart_cloth");
         cartSprite = new SpritePair(cart, cartCloth, new Rect2(0, 0, cart.GetWidth(), cart.GetHeight()));
@@ -125,7 +127,7 @@ public static class Sprites
     public static SpritePair Structure(int race, Chronicle.Sim.Entities.StructureKind kind)
     {
         race = Math.Clamp(race, 0, 3);
-        int col = Math.Clamp((int)kind - 1, 0, 5);
+        int col = Math.Clamp((int)kind - 1, 0, 6);
         if (!structureCache.TryGetValue((race, col), out var s))
             structureCache[(race, col)] = s = new SpritePair(structures, structuresCloth, new Rect2(col * StructW, race * StructH, StructW, StructH));
         return s;
@@ -146,6 +148,16 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         if (!structureCache.TryGetValue((race, -2), out var s))
             structureCache[(race, -2)] = s = new SpritePair(ruins, ruinsCloth, new Rect2(0, race * RuinH, RuinW, RuinH));
+        return s;
+    }
+
+    /// <summary>A ship in a race's style: 0 oared boat (first three eras), 1 sailing ship (next two), 2 late-era vessel.</summary>
+    public static SpritePair Ship(int race, int era)
+    {
+        race = Math.Clamp(race, 0, 3);
+        int tier = era <= 2 ? 0 : era <= 4 ? 1 : 2;
+        if (!structureCache.TryGetValue((race, -10 - tier), out var s))
+            structureCache[(race, -10 - tier)] = s = new SpritePair(ships, shipsCloth, new Rect2(tier * ShipW, race * ShipH, ShipW, ShipH));
         return s;
     }
 

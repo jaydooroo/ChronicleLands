@@ -19,6 +19,7 @@ public sealed partial class World
     /// <summary>Breadth-first search from (sx, sy) to the nearest city of any nation at war with <paramref name="n"/>.</summary>
     int[]? PathToEnemy(int sx, int sy, Nation n)
     {
+        int sail = SailEra(n);
         int start = Idx(sx, sy);
         Array.Fill(bfsPrev, -1);
         int qh = 0, qt = 0;
@@ -39,7 +40,7 @@ public sealed partial class World
 
         void Visit(int j, int from)
         {
-            if (bfsPrev[j] != -1 || !Passable(Terr[j], n.Era)) return;
+            if (bfsPrev[j] != -1 || !Passable(Terr[j], sail)) return;
             bfsPrev[j] = from;
             bfsQueue[qt++] = j;
         }
@@ -99,7 +100,7 @@ public sealed partial class World
                 if (d < best) { best = d; home = c; }
             }
         }
-        var path = home == null ? null : PathTo(a.X, a.Y, Idx(home.X, home.Y), n.Era);
+        var path = home == null ? null : PathTo(a.X, a.Y, Idx(home.X, home.Y), SailEra(n));
         if (home == null || path == null) { a.Dead = true; return; }
         a.Home = home.Id;
         a.State = state;
@@ -131,7 +132,7 @@ public sealed partial class World
         var w = WarBetween(a.Nation, a.Enemy);
         var goal = w?.Goals.Select(CityById).Where(c => c != null && AtWar(a.Nation, c.Nation))
             .OrderBy(c => (c!.X - a.X) * (c.X - a.X) + (c.Y - a.Y) * (c.Y - a.Y)).FirstOrDefault();
-        var path = goal != null ? PathTo(a.X, a.Y, Idx(goal.X, goal.Y), n.Era) : PathToEnemy(a.X, a.Y, n);
+        var path = goal != null ? PathTo(a.X, a.Y, Idx(goal.X, goal.Y), SailEra(n)) : PathToEnemy(a.X, a.Y, n);
         if (path == null || path.Length > MaxMarch) return false;
         SetPath(a, path);
         a.Target = CityAt[path[^1]];
@@ -149,9 +150,9 @@ public sealed partial class World
             .OrderBy(c => (c!.X - a.X) * (c.X - a.X) + (c.Y - a.Y) * (c.Y - a.Y)).FirstOrDefault();
         var threat = BorderCity(enemy, n);
         if (city == null || threat == null) return OrderAttack(a);
-        var approach = PathTo(city.X, city.Y, Idx(threat.X, threat.Y), Math.Max(n.Era, enemy.Era));
+        var approach = PathTo(city.X, city.Y, Idx(threat.X, threat.Y), Math.Max(SailEra(n), SailEra(enemy)));
         int post = approach != null && approach.Length > 2 ? approach[Math.Min(2, approach.Length - 2)] : Idx(city.X, city.Y);
-        var path = PathTo(a.X, a.Y, post, n.Era);
+        var path = PathTo(a.X, a.Y, post, SailEra(n));
         if (path == null) return false;
         SetPath(a, path);
         a.Target = city.Id;

@@ -132,7 +132,8 @@
       "forge",
       "library",
       "market",
-      "mine"
+      "mine",
+      "port"
     ]
   },
   "walls": {

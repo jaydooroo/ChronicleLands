@@ -13,7 +13,7 @@
     [
       { "key": "iron", "name": "제철", "focus": "war", "effects": { "atk": 0.1 }, "unlock": ["Forge"], "gear": true },
       { "key": "writing", "name": "문자", "focus": "science", "effects": { "research": 0.1 }, "unlock": ["Library"] },
-      { "key": "coinage", "name": "화폐", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+      { "key": "coinage", "name": "화폐", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Port"] }
     ],
     [
       { "key": "castles", "name": "성곽 축조", "focus": "war", "effects": { "walls": 0.075, "garrison": 0.05 } },
@@ -44,7 +44,7 @@
     ],
     [
       { "key": "longbow", "name": "장궁", "focus": "war", "effects": { "atk": 0.1 }, "gear": true },
-      { "key": "root_roads", "name": "뿌리 길", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Mine"] },
+      { "key": "root_roads", "name": "뿌리 길", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Mine", "Port"] },
       { "key": "living_steel", "name": "생나무 담금질", "focus": "war", "effects": { "atk": 0.05 }, "unlock": ["Forge"] }
     ],
     [
@@ -77,7 +77,7 @@
     [
       { "key": "rune_axe", "name": "룬 도끼", "focus": "war", "effects": { "atk": 0.1 }, "gear": true },
       { "key": "runes", "name": "룬 문자", "focus": "science", "effects": { "research": 0.12 }, "unlock": ["Library"] },
-      { "key": "deep_market", "name": "지하 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+      { "key": "deep_market", "name": "지하 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Port"] }
     ],
     [
       { "key": "deep_mining", "name": "심층 채굴", "focus": "growth", "effects": { "research": 0.1, "cap": 0.05 } },
@@ -109,7 +109,7 @@
     [
       { "key": "battle_axe", "name": "전투 도끼", "focus": "war", "effects": { "atk": 0.1 }, "unlock": ["Forge"], "gear": true },
       { "key": "beast_taming", "name": "짐승 길들이기", "focus": "war", "effects": { "hp": 0.1 }, "unlock": ["Barracks"] },
-      { "key": "raid_markets", "name": "약탈 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market"] }
+      { "key": "raid_markets", "name": "약탈 시장", "focus": "growth", "effects": { "cap": 0.08 }, "unlock": ["Market", "Port"] }
     ],
     [
       { "key": "chief_banners", "name": "대족장의 깃발", "focus": "war", "effects": { "garrison": 0.075, "hp": 0.05 } },

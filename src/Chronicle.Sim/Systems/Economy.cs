@@ -73,6 +73,7 @@ public sealed partial class World
             }
         double cap = f * 11 * (1 + n.Era * 0.35) + 12;
         if (c.Has(StructureKind.Market)) cap *= 1.12;
+        if (c.Has(StructureKind.Port)) cap *= 1.08;
         cap *= 1 + Tech(n, "cap");
         if (c.BlessUntil > Year) cap *= 1.6;
         if (c.FamineUntil > Year) cap *= 0.35;
@@ -259,7 +260,7 @@ public sealed partial class World
 
             if (n.Era >= 3 && Rng.Chance(0.1))
             {
-                var coast = n.Cities.Where(c => c.Pop >= 60 && NearWater(c.X, c.Y, 2)).ToList();
+                var coast = n.Cities.Where(c => c.Pop >= 60 && c.Has(StructureKind.Port)).ToList(); // colonists sail from a port
                 if (coast.Count == 0) continue;
                 var src = Rng.Pick(coast);
                 for (int a = 0; a < 30; a++)

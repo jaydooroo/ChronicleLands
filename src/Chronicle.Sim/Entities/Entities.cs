@@ -88,7 +88,7 @@ public sealed class Nation
 public sealed record Ruin(int X, int Y, string Name, int Race, int Year, string By);
 
 /// <summary>Buildings a city puts up beside its houses and fields.</summary>
-public enum StructureKind { Walls, Tower, Barracks, Forge, Library, Market, Mine }
+public enum StructureKind { Walls, Tower, Barracks, Forge, Library, Market, Mine, Port }
 
 /// <summary>A building on a tile near its city (walls stand on the city's own tile).</summary>
 public sealed record Structure(StructureKind Kind, int X, int Y, int Built);

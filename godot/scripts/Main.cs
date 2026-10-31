@@ -53,7 +53,7 @@ public partial class Main : Node
     float focusZoom;
     /// <summary>For screenshots: "city" opens the focused city's tab, "soldier" the first fighting soldier's.</summary>
     string? pickAfterStart;
-    bool focusRuin;
+    bool focusRuin, focusFleet;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -100,6 +100,7 @@ public partial class Main : Node
                 case "--tab": hud.ShowTab(value); break;
                 case "--pick": pickAfterStart = value; break;
                 case "--ruin": focusRuin = true; break;
+                case "--fleet": focusFleet = true; break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }
@@ -119,6 +120,21 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (focusFleet)
+        {
+            // Run on (up to fifty years) until an army is at sea, then look at it.
+            bool AtSea(Chronicle.Sim.Entities.Army a) => a.X > 0 && a.Y > 0 && a.X < Chronicle.Sim.World.W - 1 && a.Y < Chronicle.Sim.World.H - 1 && new[] { (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1) }.All(d => World.Terr[World.Idx(a.X + d.Item1, a.Y + d.Item2)] <= (int)Chronicle.Sim.Core.Terrain.Shallow);
+            for (int r = 0; r < 50 * 12 * Chronicle.Sim.World.RoundsPerMonth && !World.Armies.Any(a => !a.Dead && AtSea(a)); r++) World.StepRound();
+            World.Cues.Clear();
+            AfterTicks();
+            units.Sync();
+            if (World.Armies.FirstOrDefault(a => !a.Dead && AtSea(a)) is { } fleet)
+            {
+                cam.Zoom = new Vector2(Math.Max(focusZoom, 8), Math.Max(focusZoom, 8));
+                cam.Position = new Vector2(fleet.Fx, fleet.Fy) * MapView.TS + new Vector2(206, 0) / cam.Zoom.X;
+                Select(fleet.Nation);
+            }
+        }
         if (focusRuin && World.Ruins.Count > 0)
         {
             var r = World.Ruins[0];

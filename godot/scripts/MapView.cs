@@ -392,8 +392,9 @@ public partial class MapView : Node2D
 
         // Every soldier, field and garrison alike, back to front: walking, standing in rank, or swinging at an enemy.
         soldierOrder.Clear();
+        // Soldiers at sea are aboard their army's ships (drawn below), so only those ashore are drawn one by one.
         foreach (var sd in world.Soldiers)
-            if (!sd.Dead && view.HasPoint(new Vector2(sd.X, sd.Y) * TS)) soldierOrder.Add(sd);
+            if (!sd.Dead && view.HasPoint(new Vector2(sd.X, sd.Y) * TS) && !AtSea(sd.X, sd.Y)) soldierOrder.Add(sd);
         soldierOrder.Sort((a, b) => a.Y.CompareTo(b.Y));
         armyLookup.Clear();
         foreach (var a in world.Armies) armyLookup[a.Id] = a;
@@ -416,6 +417,25 @@ public partial class MapView : Node2D
                 float w = Sprites.Villager(n.Race).Width * q, y = foot.Y - Sprites.Villager(n.Race).Height * q - 2 * q;
                 DrawRect(new Rect2(foot.X - w / 2, y, w, Math.Max(px, q)), new Color(0.1f, 0.08f, 0.06f, 0.7f));
                 DrawRect(new Rect2(foot.X - w / 2, y, w * Mathf.Clamp(sd.Hp / sd.MaxHp, 0, 1), Math.Max(px, q)), new Color("6cd06a").Lerp(new Color("f0603f"), 1 - sd.Hp / sd.MaxHp));
+            }
+        }
+
+        // Armies at sea sail as a small fleet around their standard, bobbing on the waves.
+        foreach (var a in world.Armies)
+        {
+            if (a.Dead) continue;
+            var head = new Vector2(Mathf.Lerp(a.PrevFx, a.Fx, Frac), Mathf.Lerp(a.PrevFy, a.Fy, Frac));
+            if (!AtSea(head.X, head.Y) || !view.HasPoint(head * TS)) continue;
+            var n = world.Nations[a.Nation];
+            int next = a.Path[Math.Min(a.Path.Length - 1, a.PathIndex + 1)];
+            bool left = next % World.W + 0.5f < head.X - 0.05f;
+            int ships = Mathf.Clamp((a.Soldiers.Count + 9) / 10, 1, 4);
+            float sq = BuildingPixel(1f / px) * 0.9f;
+            for (int k = ships - 1; k >= 0; k--)
+            {
+                var off = new Vector2((k % 2 == 0 ? -1 : 1) * (k + 1) / 2 * 0.55f, k * 0.28f - 0.2f);
+                float bob = Mathf.Sin((float)(now * 2.2 + k * 1.3 + a.Id)) * TS * 0.04f;
+                Sprites.Draw(this, Sprites.Ship(n.Race, n.Era), (head + off) * TS + new Vector2(0, bob), sq, Palette.Of(n), 1, left);
             }
         }
 
@@ -448,5 +468,7 @@ public partial class MapView : Node2D
     }
 
     readonly List<Soldier> soldierOrder = [];
+
+    bool AtSea(float x, float y) => world.Terr[World.Idx(Math.Clamp((int)x, 0, World.W - 1), Math.Clamp((int)y, 0, World.H - 1))] <= (int)Terrain.Shallow;
     readonly Dictionary<int, Army> armyLookup = [];
 }

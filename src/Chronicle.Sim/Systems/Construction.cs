@@ -20,6 +20,7 @@ public sealed partial class World
         StructureKind.Library => ("서고", "이 도시의 연구 +30%"),
         StructureKind.Market => ("시장", "이 도시가 먹여 살릴 수 있는 인구 +12%"),
         StructureKind.Mine => ("광산", "이 도시의 연구 +10%"),
+        StructureKind.Port => ("항구", "인구 한도 +8%, 나라의 군대가 배로 바다를 건너고 바다 건너 식민지를 세움"),
         _ => ("", ""),
     };
 
@@ -52,6 +53,7 @@ public sealed partial class World
         bool Can(StructureKind k) => !c.Has(k) && n.Unlocked.Contains(k);
         if ((threatened || capital) && Can(StructureKind.Walls)) return StructureKind.Walls;
         if (border && !c.Has(StructureKind.Tower)) return StructureKind.Tower;
+        if (Can(StructureKind.Port) && ShoreNear(c) >= 0) return StructureKind.Port;
         if (capital && Can(StructureKind.Barracks)) return StructureKind.Barracks;
         if (Can(StructureKind.Mine) && OreNear(c, n) >= 0) return StructureKind.Mine;
         if (Can(StructureKind.Forge) && (capital || c.Pop >= 200)) return StructureKind.Forge;
@@ -76,6 +78,24 @@ public sealed partial class World
         return -1;
     }
 
+    /// <summary>A free land tile of the city's own, right on the water within two tiles of it, or −1.</summary>
+    int ShoreNear(City c)
+    {
+        var n = Nations[c.Nation];
+        foreach (var (dx, dy) in NearRing)
+        {
+            int x = c.X + dx, y = c.Y + dy;
+            if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+            int i = Idx(x, y);
+            if (!FreeLand(i, n)) continue;
+            foreach (int j in new[] { i - 1, i + 1, i - W, i + W }) if (Terr[j] <= (int)Terrain.Shallow) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>The era a nation's armies move as, for paths over water: without a port they cannot put to sea.</summary>
+    int SailEra(Nation n) => NationHas(n, StructureKind.Port) ? n.Era : Math.Min(n.Era, 2);
+
     int OreNear(City c, Nation n)
     {
         for (int dy = -3; dy <= 3; dy++)
@@ -97,6 +117,7 @@ public sealed partial class World
     {
         if (kind == StructureKind.Walls) return Idx(c.X, c.Y);
         if (kind == StructureKind.Mine) return OreNear(c, n) is var ore and >= 0 ? ore : null;
+        if (kind == StructureKind.Port) return ShoreNear(c) is var shore and >= 0 ? shore : null;
         if (kind == StructureKind.Tower)
         {
             int? best = null;

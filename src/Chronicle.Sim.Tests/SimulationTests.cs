@@ -393,10 +393,15 @@ public class RuinTests
     [Fact]
     public void ARazedCityLeavesRuinsAndIsGoneFromTheMap()
     {
-        var w = new World(Data, 1);
+        // Razing is rare: look through a few worlds for one.
+        World w = null!;
         string? razed = null;
-        w.EventRaised += e => { if (e.Type == EventType.CityRazed) razed ??= e.City; };
-        for (int y = 0; y < 500 && razed == null; y++) w.AdvanceYears(1);
+        for (ulong seed = 1; seed <= 8 && razed == null; seed++)
+        {
+            w = new World(Data, seed);
+            w.EventRaised += e => { if (e.Type == EventType.CityRazed) razed ??= e.City; };
+            for (int y = 0; y < 500 && razed == null; y++) w.AdvanceYears(1);
+        }
         Assert.NotNull(razed);
         Assert.DoesNotContain(w.Cities, c => c.Name == razed);
         var ruin = w.Ruins.FirstOrDefault(r => r.Name == razed);

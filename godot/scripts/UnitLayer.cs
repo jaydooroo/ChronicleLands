@@ -449,8 +449,11 @@ public partial class UnitLayer : Node2D
             float bob = moving ? Math.Abs(Mathf.Sin((float)(animTime * 9 + u.Id))) * z * 0.5f : 0;
             if (world.Terr[World.Idx(Math.Clamp((int)u.Pos.X, 0, World.W - 1), Math.Clamp((int)u.Pos.Y, 0, World.H - 1))] <= (int)Terrain.Shallow)
             {
-                DrawRect(new Rect2(p.X - z * 1.6f, p.Y - z * 0.3f, z * 3.2f, z * 0.9f), new Color("5e4026"));
-                DrawRect(new Rect2(p.X - z * 0.3f, p.Y - z * 1.7f, z * 0.6f, z * 1.4f), col);
+                // Traders and colonists cross the water by ship.
+                var ship = Sprites.Ship(world.Nations[u.Nation].Race, world.Nations[u.Nation].Era);
+                bool shipLeft = u.Index < u.Points.Count - 1 && u.Points[u.Index + 1].X < u.Pos.X - 0.01f;
+                float wave = Mathf.Sin((float)(animTime * 2.5 + u.Id)) * MapView.TS * 0.04f;
+                Sprites.Draw(this, ship, p + new Vector2(0, wave), MapView.BuildingPixel(zoom) * 0.75f, col, 1, shipLeft);
                 continue;
             }
             float q = MapView.PersonPixel(zoom);
