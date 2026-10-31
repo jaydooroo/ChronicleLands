@@ -220,6 +220,10 @@ public sealed class GroundArt
             used[World.Idx(c.X, c.Y)] = 1;
             foreach (var s in c.Structures) used[World.Idx(s.X, s.Y)] = 1; // keep houses and fields off the buildings
         }
+        foreach (var r in w.Ruins)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (World.InBounds(r.X + dx, r.Y + dy)) used[World.Idx(r.X + dx, r.Y + dy)] = 1; // nobody farms the ashes
 
         foreach (var c in w.Cities)
         {

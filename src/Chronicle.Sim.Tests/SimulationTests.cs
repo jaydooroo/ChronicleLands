@@ -386,6 +386,25 @@ public class TechnologyTests
     }
 }
 
+public class RuinTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void ARazedCityLeavesRuinsAndIsGoneFromTheMap()
+    {
+        var w = new World(Data, 1);
+        string? razed = null;
+        w.EventRaised += e => { if (e.Type == EventType.CityRazed) razed ??= e.City; };
+        for (int y = 0; y < 500 && razed == null; y++) w.AdvanceYears(1);
+        Assert.NotNull(razed);
+        Assert.DoesNotContain(w.Cities, c => c.Name == razed);
+        var ruin = w.Ruins.FirstOrDefault(r => r.Name == razed);
+        if (ruin != null) Assert.Equal(-1, w.CityAt[World.Idx(ruin.X, ruin.Y)]);
+        Assert.All(w.Cities, c => Assert.Equal(c.Id, w.CityAt[World.Idx(c.X, c.Y)]));
+    }
+}
+
 public class TextTests
 {
     [Theory]

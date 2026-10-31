@@ -324,6 +324,23 @@ public sealed partial class World
         }
     }
 
+    /// <summary>Burns a city to the ground: it leaves ruins, its people scatter to the conqueror's other towns, its land stays taken.</summary>
+    void Raze(City c, Nation conqueror, Nation old)
+    {
+        Ruins.Add(new Ruin(c.X, c.Y, c.Name, old.Race, Year, NameOf(conqueror)));
+        Emit(EventType.CityRazed, 2, conqueror, old, city: c.Name);
+        Cues.Add(new VisualCue(CueKind.Razed, c.X, c.Y, c.Id, NationA: conqueror.Id, NationB: old.Id));
+        if (CityById(conqueror.Capital) is { } home) home.Pop += c.Pop * 0.3;
+        foreach (var st in c.Structures) structureTiles.Remove(Idx(st.X, st.Y));
+        garrisons.Remove(c.Id);
+        Cities.Remove(c);
+        cityById.Remove(c.Id);
+        CityAt[Idx(c.X, c.Y)] = -1;
+        foreach (var w in wars) w.Goals.Remove(c.Id);
+        TerritoryDirty = true;
+        ComputeStats();
+    }
+
     /// <summary>Gives every tile of <paramref name="from"/> whose nearest city is in <paramref name="moving"/> to <paramref name="to"/>.</summary>
     void TransferTerritory(Nation from, IReadOnlyCollection<City> moving, int to)
     {
@@ -382,6 +399,10 @@ public sealed partial class World
 
         bool wasCapital = old.Capital == c.Id;
         Emit(EventType.CityCaptured, wasCapital ? 2 : 1, conqueror, old, city: c.Name, person: general?.Name ?? "", flag: wasCapital);
+        Cues.Add(new VisualCue(CueKind.Sacked, c.X, c.Y, c.Id, NationA: conqueror.Id, NationB: old.Id));
+        // A horde on the move takes what it can carry and burns the rest of a small town.
+        if (w != null && c.Pop < 120 && conqueror.Capital != c.Id && (w.Kind == WarKind.Horde ? Rng.Chance(0.5) : race.Key == "tusk" && Rng.Chance(0.15)))
+            Raze(c, conqueror, old);
 
         var rest = Cities.Where(x => x.Nation == old.Id).ToList();
         if (rest.Count == 0) { Fall(old, null); return; }

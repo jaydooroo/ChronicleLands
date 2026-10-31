@@ -84,6 +84,9 @@ public sealed class Nation
     public string FallHow { get; set; } = "";
 }
 
+/// <summary>What is left of a city burned to the ground: its name, the race that built it, the year and who did it.</summary>
+public sealed record Ruin(int X, int Y, string Name, int Race, int Year, string By);
+
 /// <summary>Buildings a city puts up beside its houses and fields.</summary>
 public enum StructureKind { Walls, Tower, Barracks, Forge, Library, Market, Mine }
 

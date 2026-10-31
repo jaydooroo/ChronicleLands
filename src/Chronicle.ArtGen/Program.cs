@@ -138,6 +138,18 @@ for (int r = 0; r < races.Length; r++)
 structBody.Save(Path.Combine(outDir, "structures.png"));
 structCloth.Save(Path.Combine(outDir, "structures_cloth.png"));
 wallBody.Save(Path.Combine(outDir, "walls.png"));
+
+// Ruins of burned cities, one per race in a column.
+var ruinBody = new Canvas(BuildingArt.RuinW, BuildingArt.RuinH * races.Length);
+for (int r = 0; r < races.Length; r++) ruinBody.Blit(BuildingArt.PaintRuin(races[r]).body, 0, r * BuildingArt.RuinH);
+ruinBody.Save(Path.Combine(outDir, "ruins.png"));
+new Canvas(ruinBody.Width, ruinBody.Height).Save(Path.Combine(outDir, "ruins_cloth.png")); // ruins carry no nation colour
+{
+    var sheet = new Canvas(ruinBody.Width * 6 + 32, ruinBody.Height * 6 + 32);
+    sheet.Fill(Rgba.Hex("3f5a30"));
+    sheet.Blit(ruinBody, 16, 16, 6);
+    sheet.Save(Path.Combine(FindRoot(), "docs", "ruins_preview.png"));
+}
 wallCloth.Save(Path.Combine(outDir, "walls_cloth.png"));
 
 // A separate contact sheet for the strategic buildings, enlarged and tinted.

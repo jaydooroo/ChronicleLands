@@ -34,6 +34,8 @@ public sealed partial class World
     public List<Army> Armies { get; } = [];
     /// <summary>Every soldier on the map: field armies' and the garrisons of cities under siege.</summary>
     public List<Soldier> Soldiers { get; } = [];
+    /// <summary>Cities burned to the ground. A new city founded on the spot clears them away.</summary>
+    public List<Ruin> Ruins { get; } = [];
     public IReadOnlyList<War> Wars => wars;
     public List<Person> People { get; } = [];
     public List<WarRecord> WarRecords { get; } = [];
@@ -333,6 +335,7 @@ public sealed partial class World
         Cities.Add(c);
         cityById[c.Id] = c;
         CityAt[Idx(x, y)] = c.Id;
+        Ruins.RemoveAll(r => Math.Abs(r.X - x) <= 1 && Math.Abs(r.Y - y) <= 1); // built over the ruins
         Owner[Idx(x, y)] = (short)n.Id;
         TerritoryDirty = true;
         return c;
@@ -384,6 +387,7 @@ public sealed partial class World
         foreach (var a in Armies) { Mix((ulong)a.Id); Mix((ulong)Idx(a.X, a.Y)); Mix((ulong)BitConverter.DoubleToInt64Bits(a.Str)); }
         foreach (var s in Soldiers) { Mix((ulong)s.Id); Mix((ulong)BitConverter.SingleToInt32Bits(s.X)); Mix((ulong)BitConverter.SingleToInt32Bits(s.Hp)); }
         Mix((ulong)Round);
+        Mix((ulong)Ruins.Count);
         Mix(Rng.Fingerprint);
         return h;
     }

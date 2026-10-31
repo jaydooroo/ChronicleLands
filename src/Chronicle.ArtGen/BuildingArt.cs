@@ -431,6 +431,38 @@ public static class BuildingArt
         return p.Finish();
     }
 
+    public const int RuinW = 32, RuinH = 20;
+
+    /// <summary>A burned city: broken wall stubs in the race's material, charred beams, rubble and ash. Ground is row 18.</summary>
+    public static (Canvas body, Canvas cloth) PaintRuin(string race)
+    {
+        var p = new Painter(RuinW, RuinH);
+        var (wall, _, _) = Materials(race);
+        var stone = race == "stonekin" ? Granite : race == "tusk" ? Bone : Stone;
+        // Broken wall stubs of uneven height.
+        foreach (var (x, h) in new[] { (3, 7), (8, 4), (20, 9), (26, 5) })
+        {
+            if (race == "human" || race == "stonekin") p.Masonry(x, 19 - h, 4, h, stone, 1);
+            else p.Box(x, 19 - h, 3, h, wall, 1);
+            for (int k = 0; k < 4; k++) if (Hash(x, k) % 2 == 0) p.Dot(x + k, 19 - h, Dark, 2); // jagged, scorched tops
+        }
+        // Charred beams fallen across the rubble.
+        p.Line(9, 16, 18, 11, Dark, 2);
+        p.Line(12, 18, 21, 14, Dark, 3);
+        p.Line(22, 10, 25, 7, Dark, 2);
+        // Rubble heaps and ash.
+        p.Blob(14, 18, 4, 2, stone, 18);
+        p.Blob(25, 18, 3, 1, stone, 18);
+        for (int k = 0; k < 14; k++)
+        {
+            int x = 1 + Hash(k, 7) % 30, y = 15 + Hash(7, k) % 4;
+            if (!p.IsFilled(x, y)) p.Dot(x, y, Smoke, 2 + k % 2);
+        }
+        if (race == "tusk") { p.Blob(5, 10, 2, 2, Bone, RuinH, false); p.Dot(4, 10, Dark, 3); p.Dot(6, 10, Dark, 3); } // a skull on a post
+        if (race == "sylvan") p.Box(22, 4, 2, 6, Bark, 1); // a burned trunk
+        return p.Finish();
+    }
+
     public const int WallsW = 44, WallsH = 12;
 
     /// <summary>The front of a city's walls, drawn across the foot of its buildings. Ground is row 10.</summary>

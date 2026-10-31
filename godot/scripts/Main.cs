@@ -53,6 +53,7 @@ public partial class Main : Node
     float focusZoom;
     /// <summary>For screenshots: "city" opens the focused city's tab, "soldier" the first fighting soldier's.</summary>
     string? pickAfterStart;
+    bool focusRuin;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -98,6 +99,7 @@ public partial class Main : Node
                 case "--war": focusWar = true; break;
                 case "--tab": hud.ShowTab(value); break;
                 case "--pick": pickAfterStart = value; break;
+                case "--ruin": focusRuin = true; break;
                 case "--mute": audio.SetEnabled(false); break;
             }
         }
@@ -117,6 +119,12 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (focusRuin && World.Ruins.Count > 0)
+        {
+            var r = World.Ruins[0];
+            cam.Zoom = new Vector2(Math.Max(focusZoom, 6), Math.Max(focusZoom, 6));
+            cam.Position = new Vector2((r.X + 0.5f) * MapView.TS, (r.Y + 0.5f) * MapView.TS) + new Vector2(206, 0) / cam.Zoom.X;
+        }
         if (pickAfterStart == "soldier" && World.Soldiers.FirstOrDefault(s => !s.Dead && s.Army >= 0) is { } first)
         {
             SelectedSoldier = first;
@@ -141,6 +149,7 @@ public partial class Main : Node
         if (alive.Count < 2 || World.CityById(alive[0].Capital) is not { } c) return;
         battles.OnCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Battle, c.X + 2, c.Y + 1, NationA: alive[0].Id, NationB: alive[1].Id, Size: 400));
         battles.OnCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Siege, c.X, c.Y, c.Id, NationA: alive[1].Id, NationB: alive[0].Id, Size: 200));
+        map.AddCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Razed, c.X, c.Y, c.Id, NationA: alive[1].Id, NationB: alive[0].Id));
     }
 
     public void NewWorld(ulong? seed = null) => Attach(new World(data, seed ?? (ulong)System.Random.Shared.NextInt64()));
@@ -587,6 +596,9 @@ public partial class Main : Node
         var lines = new List<string>();
         string res = World.Res[i] != 0 ? $" · {World.Data.Resources[World.Res[i]].Name} 광맥" : "";
         lines.Add(World.Data.Terrain[World.Terr[i]].Name + res);
+        foreach (var r in World.Ruins)
+            if (Math.Abs(r.X - tile.X) <= 0 && Math.Abs(r.Y - tile.Y) <= 0)
+                lines.Add($"{r.Name}의 폐허 · {r.Year}년 {r.By}에게 불탔다");
         if (World.Owner[i] >= 0)
         {
             var owner = World.Nations[World.Owner[i]];

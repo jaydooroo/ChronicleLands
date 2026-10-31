@@ -72,6 +72,7 @@ public static class EventText
             EventType.AllianceLeft => $"{Aj("이", "가")} {e.Text}에서 탈퇴했다({e.Text2}).",
             EventType.AllianceDissolved => $"{J(e.Text, "이", "가")} {e.Num:0}년 만에 해체되었다.",
             EventType.TechFirst => $"{Aj("이", "가")} 처음으로 '{e.Text}'{Josa(e.Text, "을", "를")} 완성했다({e.Text2}).",
+            EventType.CityRazed => $"{Aj("이", "가")} {B}의 {J(e.City, "을", "를")} 불태워 잿더미로 만들었다. 이제 그곳엔 폐허만 남았다.",
             EventType.CallToArms => $"{Aj("이", "가")} 동맹국 {e.Text}의 부름에 응해 {B}에 맞서 {e.War}에 참전했다.",
             _ => e.Type.ToString(),
         };

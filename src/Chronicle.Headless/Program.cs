@@ -53,6 +53,7 @@ for (int run = 0; run < opts.Runs; run++)
     }
     var built = w.Cities.SelectMany(c => c.Structures).GroupBy(s => s.Kind).OrderBy(g => g.Key).Select(g => $"{World.StructureInfo(g.Key).Name} {g.Count()}");
     Console.WriteLine($"   buildings {string.Join(", ", built)}");
+    Console.WriteLine($"   ruins standing {w.Ruins.Count}: {string.Join(", ", w.Ruins.Select(r => $"{r.Name}({r.Year})"))}");
     Console.WriteLine($"   alliances {w.Alliances.Count} formed, {w.Alliances.Count(a => a.Active)} active, largest {(w.Alliances.Count > 0 ? w.Alliances.Max(a => a.PeakMembers) : 0)} members");
     Console.WriteLine($"   chapters {string.Join(" / ", w.Chapters().Select(c => $"{c.Title} {c.Start}-{c.End}"))}");
     Console.WriteLine($"   hash {w.StateHash():x16}  time {sw.ElapsedMilliseconds} ms");

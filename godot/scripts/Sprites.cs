@@ -19,10 +19,10 @@ public enum Role { Villager, Soldier, General }
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, RuinW = 32, RuinH = 20, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
-    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, cart = null!, cartCloth = null!;
+    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, ruins = null!, ruinsCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame, int tier), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
@@ -43,6 +43,8 @@ public static class Sprites
         structuresCloth = Load("structures_cloth");
         walls = Load("walls");
         wallsCloth = Load("walls_cloth");
+        ruins = Load("ruins");
+        ruinsCloth = Load("ruins_cloth");
         cart = Load("cart");
         cartCloth = Load("cart_cloth");
         cartSprite = new SpritePair(cart, cartCloth, new Rect2(0, 0, cart.GetWidth(), cart.GetHeight()));
@@ -135,6 +137,15 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         if (!structureCache.TryGetValue((race, -1), out var s))
             structureCache[(race, -1)] = s = new SpritePair(walls, wallsCloth, new Rect2(0, race * WallsH, WallsW, WallsH));
+        return s;
+    }
+
+    /// <summary>The ruins of a burned city, in the style of the race that built it.</summary>
+    public static SpritePair Ruin(int race)
+    {
+        race = Math.Clamp(race, 0, 3);
+        if (!structureCache.TryGetValue((race, -2), out var s))
+            structureCache[(race, -2)] = s = new SpritePair(ruins, ruinsCloth, new Rect2(0, race * RuinH, RuinW, RuinH));
         return s;
     }
 

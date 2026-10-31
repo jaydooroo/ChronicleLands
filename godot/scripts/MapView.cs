@@ -147,7 +147,47 @@ public partial class MapView : Node2D
     public void AddCue(VisualCue cue)
     {
         if (cue.Kind == CueKind.Siege) siegeAt[cue.CityId] = Time.GetTicksMsec() / 1000.0;
+        else if (cue.Kind is CueKind.Sacked or CueKind.Razed)
+            fires.Add((TileCenter(cue.X, cue.Y), Time.GetTicksMsec() / 1000.0, cue.Kind == CueKind.Razed));
         else if (cue.Kind == CueKind.Battle) effects.Add((cue, Time.GetTicksMsec() / 1000.0));
+    }
+
+    /// <summary>Cities burning after a sack (or burning to the ground): position, start time, and whether it is being razed.</summary>
+    readonly List<(Vector2 pos, double t, bool razed)> fires = [];
+
+    /// <summary>Flames licking over the roofs, smoke rising and drifting, embers: a few seconds after a city falls.</summary>
+    void DrawFires(double now, float px)
+    {
+        fires.RemoveAll(f => now - f.t > (f.razed ? 9 : 6));
+        foreach (var (pos, t, razed) in fires)
+        {
+            float age = (float)(now - t), life = razed ? 9 : 6;
+            float strength = Mathf.Clamp(Math.Min(age / 0.4f, (life - age) / 1.5f), 0, 1);
+            int flames = razed ? 9 : 6;
+            for (int k = 0; k < flames; k++)
+            {
+                float fx = (k - (flames - 1) / 2f) * TS * 0.22f + Mathf.Sin(k * 1.7f) * TS * 0.1f;
+                float flick = Mathf.Sin((float)(now * 13 + k * 2.3f)) * 0.5f + 0.5f;
+                float h = TS * (0.35f + 0.35f * flick) * strength, w = TS * 0.13f;
+                var bottom = pos + new Vector2(fx, TS * 0.35f);
+                DrawColoredPolygon([bottom + new Vector2(-w, 0), bottom + new Vector2(w, 0), bottom + new Vector2(w * 0.2f, -h)], new Color(0.95f, 0.45f, 0.15f, 0.85f * strength));
+                DrawColoredPolygon([bottom + new Vector2(-w * 0.55f, 0), bottom + new Vector2(w * 0.55f, 0), bottom + new Vector2(0, -h * 0.65f)], new Color(1f, 0.85f, 0.35f, 0.9f * strength));
+            }
+            // Smoke puffs rise and drift, growing and fading as they go.
+            for (int k = 0; k < 7; k++)
+            {
+                float phase = (float)((now * 0.45 + k / 7.0) % 1.0);
+                var p = pos + new Vector2(Mathf.Sin(k * 2.1f) * TS * 0.3f + phase * TS * 0.5f, -TS * (0.3f + phase * 1.6f));
+                DrawCircle(p, TS * (0.12f + phase * 0.25f), new Color(0.25f, 0.23f, 0.22f, 0.45f * (1 - phase) * strength));
+            }
+            // Embers.
+            for (int k = 0; k < 6; k++)
+            {
+                float phase = (float)((now * 0.9 + k / 6.0) % 1.0);
+                var p = pos + new Vector2(Mathf.Sin(k * 3.7f + phase * 4) * TS * 0.4f, -TS * phase * 1.2f);
+                DrawRect(new Rect2(p, new Vector2(Math.Max(px, TS * 0.04f), Math.Max(px, TS * 0.04f))), new Color(1f, 0.7f, 0.3f, (1 - phase) * strength));
+            }
+        }
     }
 
     public void AddRing(int x, int y, float radiusTiles, Color color) =>
@@ -247,6 +287,7 @@ public partial class MapView : Node2D
             }
         }
 
+        DrawFires(now, px);
         DrawArmies(now, s, px);
 
         effects.RemoveAll(e => now - e.t > 1.1);
@@ -289,6 +330,21 @@ public partial class MapView : Node2D
             var foot = new Vector2(h.X * TS, h.Y * TS);
             if (!view.HasPoint(foot)) continue;
             Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]));
+        }
+        // Ruins of burned cities: scorched ground, then the broken walls.
+        foreach (var r in world.Ruins)
+        {
+            var foot = new Vector2((r.X + 0.5f) * TS, (r.Y + 0.8f) * TS);
+            if (!view.HasPoint(foot)) continue;
+            DrawCircle(foot - new Vector2(0, TS * 0.2f), TS * 0.6f, new Color(0.12f, 0.1f, 0.08f, 0.22f));
+            Sprites.Draw(this, Sprites.Ruin(r.Race), foot, q * 1.5f, new Color(1, 1, 1));
+            // A thin wisp of smoke still rises from the ashes.
+            double clock = Time.GetTicksMsec() / 1000.0;
+            for (int k = 0; k < 3; k++)
+            {
+                float phase = (float)((clock * 0.25 + k / 3.0 + r.X * 0.13) % 1.0);
+                DrawCircle(foot + new Vector2(phase * TS * 0.4f - TS * 0.1f, -TS * (0.5f + phase * 1.2f)), TS * (0.06f + phase * 0.12f), new Color(0.35f, 0.33f, 0.32f, 0.3f * (1 - phase)));
+            }
         }
         // Strategic buildings (walls are drawn with their city).
         foreach (var c in world.Cities)

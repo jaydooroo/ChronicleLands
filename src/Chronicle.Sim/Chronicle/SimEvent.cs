@@ -8,7 +8,7 @@ public enum EventType
     KhanRises, ClanJoined, ClansScatter, GeneralFamous, GeneralFell,
     GodBless, GodFamine, GodPlague, GodSage, GodDiscord, GodPeace, GodNewTribe,
     AllianceFormed, AllianceJoined, AllianceLeft, AllianceDissolved, CallToArms,
-    Mobilized, StoodDown, TechFirst,
+    Mobilized, StoodDown, TechFirst, CityRazed,
 }
 
 /// <summary>
@@ -39,7 +39,7 @@ public sealed class SimEvent
     public bool Involves(int nation) => A == nation || B == nation;
 }
 
-public enum CueKind { Battle, Siege, Settled, Death }
+public enum CueKind { Battle, Siege, Settled, Death, Sacked, Razed }
 
 /// <summary>
 /// Presentation hints (skirmishes, siege fires, settlers walking). Never read by the simulation.
