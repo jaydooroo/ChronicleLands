@@ -2,11 +2,24 @@ using Godot;
 
 namespace ChronicleLands;
 
-/// <summary>One frame on a sprite sheet: the body region and the matching greyscale cloth region, tinted with the nation colour.</summary>
-public sealed record SpritePair(Texture2D Body, Texture2D Cloth, Rect2 Source)
+/// <summary>
+/// One frame on a sprite sheet: the body region and the matching greyscale cloth region, tinted with the nation colour.
+/// <paramref name="Density"/> sheet pixels make one sprite pixel: 1 for the generated art, more for the hand-drawn HD art.
+/// </summary>
+public sealed record SpritePair(Texture2D Body, Texture2D Cloth, Rect2 Source, float Density = 1)
 {
-    public int Width => (int)Source.Size.X;
-    public int Height => (int)Source.Size.Y;
+    public float Width => Source.Size.X / Density;
+    public float Height => Source.Size.Y / Density;
+}
+
+/// <summary>A sheet in a fixed grid, with its cloth sheet.</summary>
+sealed record Sheet(Texture2D Body, Texture2D Cloth, int Cols, int Rows, float Density)
+{
+    public SpritePair Cell(int col, int row)
+    {
+        float w = (float)Body.GetWidth() / Cols, h = (float)Body.GetHeight() / Rows;
+        return new SpritePair(Body, Cloth, new Rect2(col * w, row * h, w, h), Density);
+    }
 }
 
 public enum Role { Villager, Soldier, General }
@@ -15,41 +28,38 @@ public enum Role { Villager, Soldier, General }
 /// Loads the sprite sheets in res://art (made by src/Chronicle.ArtGen; layout in art/atlas.json).
 /// Repainting those PNGs, keeping the grid, changes the game's art without touching code.
 /// People sheet: one row per race and role, columns walk0–walk3, wind-up, strike.
+/// Buildings, houses, structures, ruins, ships and carts use the hand-drawn "_hd" sheets when they are there
+/// (packed by src/Chronicle.ArtGen/import_redraw.py), and the generated ones otherwise.
 /// </summary>
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, RuinW = 32, RuinH = 20, ShipW = 24, ShipH = 16, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
-    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, ruins = null!, ruinsCloth = null!, ships = null!, shipsCloth = null!, cart = null!, cartCloth = null!;
+    /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
+    const float HdDensity = 3;
+    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!;
+    static Sheet buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame, int tier), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
     static readonly Dictionary<(int race, int variant), SpritePair> houseCache = [];
     static readonly Dictionary<(int race, int kind), SpritePair> structureCache = [];
-    static SpritePair cartSprite = null!;
 
     public static void Init()
     {
         if (people != null) return;
         people = Load("people");
         peopleCloth = Load("people_cloth");
-        buildings = Load("buildings");
-        buildingsCloth = Load("buildings_cloth");
-        houses = Load("houses");
-        housesCloth = Load("houses_cloth");
-        structures = Load("structures");
-        structuresCloth = Load("structures_cloth");
+        buildings = LoadSheet("buildings", 8, 4);
+        houses = LoadSheet("houses", 3, 4);
+        structures = LoadSheet("structures", 7, 4);
+        ruins = LoadSheet("ruins", 1, 4);
+        ships = LoadSheet("ships", 4, 4);
+        carts = LoadSheet("cart", 1, 4);
         walls = Load("walls");
         wallsCloth = Load("walls_cloth");
-        ruins = Load("ruins");
-        ruinsCloth = Load("ruins_cloth");
-        ships = Load("ships");
-        shipsCloth = Load("ships_cloth");
-        cart = Load("cart");
-        cartCloth = Load("cart_cloth");
-        cartSprite = new SpritePair(cart, cartCloth, new Rect2(0, 0, cart.GetWidth(), cart.GetHeight()));
 
         var iconSheet = Load("icons").GetImage();
         foreach (Tool tool in Enum.GetValues<Tool>())
@@ -61,6 +71,16 @@ public static class Sprites
             icons[tool] = ImageTexture.CreateFromImage(img);
         }
     }
+
+    /// <summary>The HD sheet of that name when there is one; else the generated sheet (the cart's has a single row).</summary>
+    static Sheet LoadSheet(string name, int cols, int rows)
+    {
+        if (Exists(name + "_hd")) return new Sheet(Load(name + "_hd"), Load(name + "_hd_cloth"), cols, rows, HdDensity);
+        return new Sheet(Load(name), Load(name + "_cloth"), cols, name == "cart" ? 1 : rows, 1);
+    }
+
+    static bool Exists(string name) =>
+        ResourceLoader.Exists($"res://art/{name}.png") || Godot.FileAccess.FileExists($"res://art/{name}.png");
 
     /// <summary>
     /// Uses the imported texture when Godot has imported the art, and reads the PNG directly otherwise.
@@ -109,7 +129,7 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         int col = Math.Clamp(tier, 0, 3) + (late ? 4 : 0);
         if (!buildingCache.TryGetValue((race, col), out var s))
-            buildingCache[(race, col)] = s = new SpritePair(buildings, buildingsCloth, new Rect2(col * BuildW, race * BuildH, BuildW, BuildH));
+            buildingCache[(race, col)] = s = buildings.Cell(col, race);
         return s;
     }
 
@@ -119,7 +139,7 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         variant = Math.Clamp(variant, 0, 2);
         if (!houseCache.TryGetValue((race, variant), out var s))
-            houseCache[(race, variant)] = s = new SpritePair(houses, housesCloth, new Rect2(variant * HouseW, race * HouseH, HouseW, HouseH));
+            houseCache[(race, variant)] = s = houses.Cell(variant, race);
         return s;
     }
 
@@ -129,7 +149,7 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         int col = Math.Clamp((int)kind - 1, 0, 6);
         if (!structureCache.TryGetValue((race, col), out var s))
-            structureCache[(race, col)] = s = new SpritePair(structures, structuresCloth, new Rect2(col * StructW, race * StructH, StructW, StructH));
+            structureCache[(race, col)] = s = structures.Cell(col, race);
         return s;
     }
 
@@ -147,7 +167,7 @@ public static class Sprites
     {
         race = Math.Clamp(race, 0, 3);
         if (!structureCache.TryGetValue((race, -2), out var s))
-            structureCache[(race, -2)] = s = new SpritePair(ruins, ruinsCloth, new Rect2(0, race * RuinH, RuinW, RuinH));
+            structureCache[(race, -2)] = s = ruins.Cell(0, race);
         return s;
     }
 
@@ -159,14 +179,22 @@ public static class Sprites
         race = Math.Clamp(race, 0, 3);
         int col = (int)role;
         if (!structureCache.TryGetValue((race, -10 - col), out var s))
-            structureCache[(race, -10 - col)] = s = new SpritePair(ships, shipsCloth, new Rect2(col * ShipW, race * ShipH, ShipW, ShipH));
+            structureCache[(race, -10 - col)] = s = ships.Cell(col, race);
         return s;
     }
 
     /// <summary>Warships: the late design (steamer, glowing leaf ship, ironclad, iron galley) from the sixth era.</summary>
     public static ShipRole WarRole(int era) => era >= 5 ? ShipRole.LateWar : ShipRole.War;
 
-    public static SpritePair Cart => cartSprite;
+    /// <summary>A trader's cart in a race's style (one shared cart with the generated art).</summary>
+    public static SpritePair Cart(int race)
+    {
+        race = Math.Clamp(race, 0, 3);
+        if (!structureCache.TryGetValue((race, -20), out var s))
+            structureCache[(race, -20)] = s = carts.Cell(0, carts.Rows == 1 ? 0 : race);
+        return s;
+    }
+
     public static Texture2D? Icon(Tool tool) => icons.GetValueOrDefault(tool);
 
     /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>

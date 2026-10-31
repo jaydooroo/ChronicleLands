@@ -178,5 +178,62 @@
       "Revolt",
       "Quake"
     ]
+  },
+  "hd": {
+    "note": "Hand-drawn Redraw V2 art packed by src/Chronicle.ArtGen/import_redraw.py. Same rows and columns as the generated sheets (the cart has one row per race); the game draws them at 1/density of a pixel.",
+    "buildings": {
+      "file": "buildings_hd.png",
+      "cloth": "buildings_hd_cloth.png",
+      "cell": [
+        156,
+        135
+      ],
+      "density": 3
+    },
+    "structures": {
+      "file": "structures_hd.png",
+      "cloth": "structures_hd_cloth.png",
+      "cell": [
+        96,
+        107
+      ],
+      "density": 3
+    },
+    "houses": {
+      "file": "houses_hd.png",
+      "cloth": "houses_hd_cloth.png",
+      "cell": [
+        58,
+        46
+      ],
+      "density": 3
+    },
+    "ruins": {
+      "file": "ruins_hd.png",
+      "cloth": "ruins_hd_cloth.png",
+      "cell": [
+        100,
+        67
+      ],
+      "density": 3
+    },
+    "ships": {
+      "file": "ships_hd.png",
+      "cloth": "ships_hd_cloth.png",
+      "cell": [
+        86,
+        62
+      ],
+      "density": 3
+    },
+    "cart": {
+      "file": "cart_hd.png",
+      "cloth": "cart_hd_cloth.png",
+      "cell": [
+        44,
+        30
+      ],
+      "density": 3
+    }
   }
 }

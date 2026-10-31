@@ -227,7 +227,8 @@ public partial class MapView : Node2D
         var sprite = Building(c);
         float q = BuildingPixel(zoom);
         var size = new Vector2(sprite.Width * q, sprite.Height * q);
-        var foot = TileCenter(c.X, c.Y) + new Vector2(0, size.Y * 0.3f);
+        // A fixed drop below the tile centre, so taller hand-drawn cells don't move the town.
+        var foot = TileCenter(c.X, c.Y) + new Vector2(0, 11 * q);
         return new Rect2(foot - new Vector2(size.X / 2, size.Y), size);
     }
 

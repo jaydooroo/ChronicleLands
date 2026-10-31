@@ -522,7 +522,7 @@ public partial class UnitLayer : Node2D
                     Sprites.Draw(this, person, p - new Vector2(0, bob), q, col, flip: faceLeft || (u.Phase == Phase.Work && (u.Id & 1) == 1));
                     break;
                 case Kind.Trader:
-                    Sprites.Draw(this, Sprites.Cart, p - new Vector2(0, bob * 0.5f), q, col);
+                    Sprites.Draw(this, Sprites.Cart(world.Nations[u.Nation].Race), p - new Vector2(0, bob * 0.5f), q, col);
                     break;
                 case Kind.Patrol:
                 {

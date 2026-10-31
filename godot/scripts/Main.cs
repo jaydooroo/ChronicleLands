@@ -484,9 +484,12 @@ public partial class Main : Node
             : Vector2.Zero;
         // People are smaller than one screen pixel per sprite pixel when zoomed out: filter smoothly there, crisply up close.
         var peopleFilter = cam.Zoom.X * MapView.TS < 16 ? CanvasItem.TextureFilterEnum.LinearWithMipmaps : CanvasItem.TextureFilterEnum.Nearest;
-        units.TextureFilter = peopleFilter;
+        // Zoomed in, the HD buildings and ships are still drawn smaller than their sheets: mipmaps keep them from
+        // shimmering, while the small generated sprites, drawn larger, stay crisp.
+        var artFilter = peopleFilter == CanvasItem.TextureFilterEnum.Nearest ? CanvasItem.TextureFilterEnum.NearestWithMipmaps : peopleFilter;
+        units.TextureFilter = artFilter;
         battles.TextureFilter = peopleFilter;
-        map.TextureFilter = peopleFilter; // buildings and armies; the ground sprites keep their own nearest filter
+        map.TextureFilter = artFilter; // buildings and armies; the ground sprites keep their own nearest filter
         map.Frac = speed > 0 ? (float)Math.Clamp(accumulator, 0, 1) : 1f;
         map.QueueRedraw();
         units.QueueRedraw();
