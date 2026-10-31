@@ -14,10 +14,12 @@ public enum Role { Villager, Soldier, General }
 /// <summary>
 /// Loads the sprite sheets in res://art (made by src/Chronicle.ArtGen; layout in art/atlas.json).
 /// Repainting those PNGs, keeping the grid, changes the game's art without touching code.
+/// People sheet: one row per race and role, columns walk0–walk3, wind-up, strike.
 /// </summary>
 public static class Sprites
 {
-    const int PersonW = 9, PersonH = 11, BuildW = 13, BuildH = 13, IconSize = 16;
+    const int PersonW = 14, PersonH = 15, BuildW = 13, BuildH = 13, IconSize = 16, Roles = 3;
+    public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
@@ -47,24 +49,35 @@ public static class Sprites
         }
     }
 
-    /// <summary>Uses the imported texture when Godot has imported the art, and reads the PNG directly otherwise.</summary>
+    /// <summary>
+    /// Uses the imported texture when Godot has imported the art, and reads the PNG directly otherwise.
+    /// Mipmaps let people shrink smoothly when the map is zoomed out.
+    /// </summary>
     static Texture2D Load(string name)
     {
         string path = $"res://art/{name}.png";
         if (ResourceLoader.Exists(path)) return GD.Load<Texture2D>(path);
         var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(path));
+        img.GenerateMipmaps();
         return ImageTexture.CreateFromImage(img);
     }
 
-    public static SpritePair Person(int race, Role role, int frame = 0)
+    /// <summary>A frame of a person: 0–3 walking, <see cref="WindUp"/> and <see cref="Strike"/> for fighting or hoeing.</summary>
+    public static SpritePair Person(int race, Role role, int frame = 1)
     {
         race = Math.Clamp(race, 0, 3);
-        frame &= 1;
+        frame = Math.Clamp(frame, 0, 5);
         if (!personCache.TryGetValue((race, role, frame), out var s))
             personCache[(race, role, frame)] = s = new SpritePair(people, peopleCloth,
-                new Rect2(((int)role * 2 + frame) * PersonW, race * PersonH, PersonW, PersonH));
+                new Rect2(frame * PersonW, (race * Roles + (int)role) * PersonH, PersonW, PersonH));
         return s;
     }
+
+    /// <summary>The walk cycle frame for a moment in time; <paramref name="offset"/> keeps neighbours out of step.</summary>
+    public static int WalkFrame(double time, int offset) => (int)((time * 8 + offset) % WalkFrames + WalkFrames) % WalkFrames;
+
+    /// <summary>Alternates wind-up and strike.</summary>
+    public static int ActFrame(double time, int offset) => ((int)(time * 5) + offset) % 2 == 0 ? WindUp : Strike;
 
     public static SpritePair Villager(int race) => Person(race, Role.Villager);
 
@@ -81,8 +94,16 @@ public static class Sprites
     public static Texture2D? Icon(Tool tool) => icons.GetValueOrDefault(tool);
 
     /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>
-    public static void Draw(CanvasItem canvas, SpritePair sprite, Vector2 foot, float px, Color cloth, float alpha = 1)
+    public static void Draw(CanvasItem canvas, SpritePair sprite, Vector2 foot, float px, Color cloth, float alpha = 1, bool flip = false)
     {
+        if (flip)
+        {
+            // Mirror around the sprite's own foot point; sheets are drawn facing right.
+            canvas.DrawSetTransform(foot, 0, new Vector2(-1, 1));
+            Draw(canvas, sprite, Vector2.Zero, px, cloth, alpha);
+            canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            return;
+        }
         var size = new Vector2(sprite.Width * px, sprite.Height * px);
         var rect = new Rect2(foot - new Vector2(size.X / 2, size.Y), size);
         canvas.DrawTextureRectRegion(sprite.Cloth, rect, sprite.Source, cloth with { A = alpha });

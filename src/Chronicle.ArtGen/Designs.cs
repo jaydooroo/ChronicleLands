@@ -188,7 +188,7 @@ public static class Designs
         {
             ['e'] = Rgba.Hex("1b1712"), ['x'] = Rgba.Hex("5a4632"), ['X'] = Rgba.Hex("3e3022"),
             ['m'] = Rgba.Hex("c9d1d7"), ['n'] = Rgba.Hex("7d878f"), ['g'] = Rgba.Hex("e3b54a"),
-            ['W'] = Rgba.Hex("f2ecd8"), ['w'] = Rgba.Hex("8a6a40"),
+            ['W'] = Rgba.Hex("f2ecd8"), ['w'] = Rgba.Hex("8a6a40"), ['b'] = Rgba.Hex("3a2a1c"),
         };
         (string s1, string s2, string s3, string h4, string h5, string outline) = race switch
         {

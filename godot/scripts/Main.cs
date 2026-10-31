@@ -271,6 +271,10 @@ public partial class Main : Node
         if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }
 
         ClampCamera();
+        // People are smaller than one screen pixel per sprite pixel when zoomed out: filter smoothly there, crisply up close.
+        var peopleFilter = cam.Zoom.X * MapView.TS < 16 ? CanvasItem.TextureFilterEnum.LinearWithMipmaps : CanvasItem.TextureFilterEnum.Nearest;
+        units.TextureFilter = peopleFilter;
+        battles.TextureFilter = peopleFilter;
         map.Frac = speed > 0 ? (float)Math.Clamp(accumulator, 0, 1) : 1f;
         map.QueueRedraw();
         units.QueueRedraw();

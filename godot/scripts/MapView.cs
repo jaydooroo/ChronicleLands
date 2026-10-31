@@ -159,7 +159,7 @@ public partial class MapView : Node2D
     public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.16f, 1.1f, 5f) / zoom;
 
     /// <summary>World units per person sprite pixel.</summary>
-    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.045f, 0.75f, 1.8f) / zoom;
+    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.032f, 0.6f, 1.6f) / zoom;
 
     SpritePair Building(Chronicle.Sim.Entities.City c)
     {
@@ -299,7 +299,6 @@ public partial class MapView : Node2D
             int soldiers = Mathf.Clamp((int)Math.Round(Math.Sqrt(a.Str) / 2), 3, 16);
             float q = PersonPixel(1f / px);
             float gap = Math.Max(0.3f * TS, Sprites.Villager(n.Race).Width * q * 1.05f) / TS;
-            bool guns = n.Era >= 4 && world.RaceOf(n).Key == "human";
             var bodyColor = a.State == ArmyState.Retreat ? col.Darkened(0.35f) : col;
             for (int k = soldiers - 1; k >= 0; k--)
             {
@@ -308,15 +307,11 @@ public partial class MapView : Node2D
                 var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
                 float bob = Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 0.6f;
                 var foot = sp - new Vector2(0, bob);
-                // The front soldier is the general when the army has one; everyone steps on alternate frames.
+                // The front soldier is the general when the army has one. Besiegers swing at the walls; the rest march in step.
                 var role = k == 0 && a.General >= 0 ? Role.General : Role.Soldier;
-                var person = Sprites.Person(n.Race, role, (int)(now * 6) + k);
-                Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f);
-                if (a.State == ArmyState.Retreat) continue; // a broken army trails its weapons
-                float top = foot.Y - person.Height * q;
-                var weapon = new Color("d9d3c1");
-                if (guns) DrawLine(new Vector2(foot.X + q * 1.5f, top + q * 3.5f), new Vector2(foot.X + q * 5f, top + q * 2.5f), new Color("3a3a3a"), Math.Max(px, q));
-                else DrawLine(new Vector2(foot.X + q * 3f, top - q * 2f), new Vector2(foot.X + q * 3f, foot.Y - q), weapon, Math.Max(px, q * 0.6f));
+                int frame = a.State == ArmyState.Siege ? Sprites.ActFrame(now, k) : Sprites.WalkFrame(now * (goingHome ? 0.7 : 1), k + a.Id);
+                var person = Sprites.Person(n.Race, role, frame);
+                Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f, flip: dir.X < -0.1f);
             }
 
             // A retreating army flies a lowered white flag; everyone else flies the nation's colours.

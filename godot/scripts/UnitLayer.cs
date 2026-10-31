@@ -304,11 +304,7 @@ public partial class UnitLayer : Node2D
                 var n = world.Nations[nation];
                 var person = Sprites.Person(n.Race, Role.Soldier);
                 float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
-                var foot = pos + new Vector2(sway, 0);
-                Sprites.Draw(this, person, foot, gq, Palette.Of(n));
-                float top = foot.Y - person.Height * gq;
-                DrawLine(new Vector2(foot.X + gq * 3.5f, top - gq * 2.5f), new Vector2(foot.X + gq * 3.5f, foot.Y - gq), new Color("d9d3c1"), Math.Max(px, gq * 0.6f));
-                DrawRect(new Rect2(foot.X + gq * 3f, top - gq * 3.2f, gq, gq), new Color("c4ced6"));
+                Sprites.Draw(this, person, pos + new Vector2(sway, 0), gq, Palette.Of(n), flip: pos.X > 0 && ((int)seed & 1) == 1);
             }
         }
 
@@ -326,17 +322,15 @@ public partial class UnitLayer : Node2D
                 continue;
             }
             float q = MapView.PersonPixel(zoom);
-            var person = Sprites.Person(world.Nations[u.Nation].Race, Role.Villager, moving ? (int)(animTime * 6) + u.Id : 0);
+            // Walkers cycle their legs and face where they are going; farmers in a field swing their hoes.
+            int frame = moving ? Sprites.WalkFrame(animTime, u.Id) : u.Phase == Phase.Work ? Sprites.ActFrame(animTime * 0.6, u.Id) : 1;
+            bool faceLeft = moving && u.Index < u.Points.Count - 1 && u.Points[u.Index + 1].X < u.Pos.X - 0.01f;
+            var person = Sprites.Person(world.Nations[u.Nation].Race, Role.Villager, frame);
+            bob *= 0.4f;
             switch (u.Kind)
             {
                 case Kind.Farmer:
-                    Sprites.Draw(this, person, p - new Vector2(0, bob), q, col);
-                    if (u.Phase == Phase.Work) // straw hat and a hoe while working the field
-                    {
-                        float top = p.Y - person.Height * q;
-                        DrawRect(new Rect2(p.X - q * 3f, top - q * 0.5f, q * 6f, q), new Color("e9d27a"));
-                        DrawLine(new Vector2(p.X + q * 3f, top + q * 2), new Vector2(p.X + q * 4.5f, p.Y), new Color("8a6a40"), Math.Max(px, q * 0.6f));
-                    }
+                    Sprites.Draw(this, person, p - new Vector2(0, bob), q, col, flip: faceLeft || (u.Phase == Phase.Work && (u.Id & 1) == 1));
                     break;
                 case Kind.Trader:
                     Sprites.Draw(this, Sprites.Cart, p - new Vector2(0, bob * 0.5f), q, col);

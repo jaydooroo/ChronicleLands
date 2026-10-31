@@ -4,22 +4,30 @@
     "file": "people.png",
     "cloth": "people_cloth.png",
     "cell": [
-      9,
-      11
+      14,
+      15
     ],
     "rows": [
-      "human",
-      "sylvan",
-      "stonekin",
-      "tusk"
+      "human_villager",
+      "human_soldier",
+      "human_general",
+      "sylvan_villager",
+      "sylvan_soldier",
+      "sylvan_general",
+      "stonekin_villager",
+      "stonekin_soldier",
+      "stonekin_general",
+      "tusk_villager",
+      "tusk_soldier",
+      "tusk_general"
     ],
     "columns": [
-      "villager_walk0",
-      "villager_walk1",
-      "soldier_walk0",
-      "soldier_walk1",
-      "general_walk0",
-      "general_walk1"
+      "walk0",
+      "walk1",
+      "walk2",
+      "walk3",
+      "windup",
+      "strike"
     ]
   },
   "cart": {

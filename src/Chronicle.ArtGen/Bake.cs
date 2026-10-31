@@ -29,6 +29,35 @@ public static class Bake
         return (body, cloth);
     }
 
+    /// <summary>Hand-toned parts composed by code: tones come from the letters, the outline is traced around the final silhouette.</summary>
+    public static (Canvas body, Canvas cloth) Composed(string[] rows, Palette pal)
+    {
+        int h = rows.Length + 2, w = rows.Max(r => r.Length) + 2;
+        var body = new Canvas(w, h);
+        var cloth = new Canvas(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int sx = x - 1, sy = y - 1;
+                if (!Filled(rows, sx, sy) && (Filled(rows, sx - 1, sy) || Filled(rows, sx + 1, sy) || Filled(rows, sx, sy - 1) || Filled(rows, sx, sy + 1)))
+                    body.Set(x, y, pal.Outline);
+            }
+        for (int y = 0; y < rows.Length; y++)
+            for (int x = 0; x < rows[y].Length; x++)
+            {
+                char ch = rows[y][x];
+                switch (ch)
+                {
+                    case '.': break;
+                    case 'A': cloth.Set(x + 1, y + 1, ClothLight); break;
+                    case 'B': cloth.Set(x + 1, y + 1, ClothBase); break;
+                    case 'C': cloth.Set(x + 1, y + 1, ClothShadow); break;
+                    default: body.Set(x + 1, y + 1, pal.Of(ch)); break;
+                }
+            }
+        return (body, cloth);
+    }
+
     static bool Filled(string[] rows, int x, int y) => y >= 0 && y < rows.Length && x >= 0 && x < rows[y].Length && rows[y][x] != '.';
 
     /// <summary>Flat maps lit automatically: a pixel with open sky above is lifted, one with nothing below is darkened, and a coloured outline rings the shape.</summary>

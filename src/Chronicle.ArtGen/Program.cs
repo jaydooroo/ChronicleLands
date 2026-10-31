@@ -10,26 +10,23 @@ Directory.CreateDirectory(outDir);
 
 // ---------------------------------------------------------------- characters
 
-const int PersonW = 9, PersonH = 11;
-string[] races = ["human", "sylvan", "stonekin", "tusk"];
-string[] roles = ["villager", "soldier", "general"];
+// One row per race and role (race-major), one column per frame: walk ×4, wind-up, strike.
+const int PersonW = Characters.W + 2, PersonH = Characters.H + 2;
+string[] races = Characters.Races;
+string[] roles = Characters.Roles;
 
-var people = Designs.People();
-var peopleBody = new Canvas(PersonW * roles.Length * 2, PersonH * races.Length);
+var peopleBody = new Canvas(PersonW * Characters.Frames, PersonH * races.Length * roles.Length);
 var peopleCloth = new Canvas(peopleBody.Width, peopleBody.Height);
 for (int r = 0; r < races.Length; r++)
     for (int role = 0; role < roles.Length; role++)
-    {
-        var design = people[(races[r], roles[role])];
-        for (int frame = 0; frame < 2; frame++)
+        for (int frame = 0; frame < Characters.Frames; frame++)
         {
-            var rows = frame == 0 ? design.Rows : design.Rows[..^2].Concat(design.LegsB).ToArray();
-            var (body, cloth) = Bake.Toned(rows, Designs.RacePalette(races[r]));
-            int cx = (role * 2 + frame) * PersonW, cy = r * PersonH + (PersonH - body.Height);
+            var rows = Characters.Compose(races[r], roles[role], frame);
+            var (body, cloth) = Bake.Composed(rows, Designs.RacePalette(races[r]));
+            int cx = frame * PersonW, cy = (r * roles.Length + role) * PersonH;
             peopleBody.Blit(body, cx, cy);
             peopleCloth.Blit(cloth, cx, cy);
         }
-    }
 peopleBody.Save(Path.Combine(outDir, "people.png"));
 peopleCloth.Save(Path.Combine(outDir, "people_cloth.png"));
 
@@ -70,7 +67,12 @@ icons.Save(Path.Combine(outDir, "icons.png"));
 var manifest = new
 {
     note = "Grid layout of each sheet. Repaint the PNGs keeping these cell sizes and orders; cloth sheets are greyscale and get tinted with the nation colour in game.",
-    people = new { file = "people.png", cloth = "people_cloth.png", cell = new[] { PersonW, PersonH }, rows = races, columns = roles.SelectMany(r => new[] { $"{r}_walk0", $"{r}_walk1" }) },
+    people = new
+    {
+        file = "people.png", cloth = "people_cloth.png", cell = new[] { PersonW, PersonH },
+        rows = races.SelectMany(r => roles.Select(role => $"{r}_{role}")),
+        columns = new[] { "walk0", "walk1", "walk2", "walk3", "windup", "strike" },
+    },
     cart = new { file = "cart.png", cloth = "cart_cloth.png" },
     buildings = new { file = "buildings.png", cloth = "buildings_cloth.png", cell = new[] { BuildW, BuildH }, rows = races, columns = new[] { "hamlet", "town", "city", "capital" } },
     icons = new { file = "icons.png", cell = new[] { IconSize, IconSize }, columns = iconNames },
@@ -78,7 +80,7 @@ var manifest = new
 File.WriteAllText(Path.Combine(outDir, "atlas.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
 Preview.Write(Path.Combine(FindRoot(), "docs", "art_preview.png"), peopleBody, peopleCloth, buildBody, buildCloth, cartBody, cartCloth, icons,
-    PersonW, PersonH, BuildW, BuildH, roles.Length * 2, races.Length);
+    PersonW, PersonH, BuildW, BuildH, Characters.Frames, races.Length, roles.Length);
 
 Console.WriteLine($"Wrote sheets to {outDir}");
 

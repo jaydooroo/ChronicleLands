@@ -130,7 +130,9 @@ public partial class BattleLayer : Node2D
 
             foreach (var f in s.Fighters)
             {
-                var person = Sprites.Person(f.Race, Role.Soldier, (int)(t * 8 + f.Seed));
+                int frame = t < 0.5f ? Sprites.WalkFrame(now, (int)f.Seed) : Sprites.ActFrame(now, (int)(f.Seed * 3));
+                var person = Sprites.Person(f.Race, Role.Soldier, frame);
+                bool faceLeft = f.Side * s.Axis.X > 0; // each line faces the other
                 // Spacing follows the sprite size at the current zoom so figures never pile into one blob.
                 float width = person.Width * q;
                 float spread = Math.Max(0.32f * MapView.TS, width * 1.15f);
@@ -147,21 +149,16 @@ public partial class BattleLayer : Node2D
                 if (fallen)
                 {
                     // Lying on the ground, greyed out.
-                    DrawSetTransform(pos, Mathf.Pi / 2, Vector2.One);
-                    Sprites.Draw(this, person, Vector2.Zero, q, color.Darkened(0.5f), 0.75f * fade);
+                    DrawSetTransform(pos, faceLeft ? -Mathf.Pi / 2 : Mathf.Pi / 2, Vector2.One);
+                    Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier), Vector2.Zero, q, color.Darkened(0.5f), 0.75f * fade);
                     DrawSetTransform(Vector2.Zero, 0, Vector2.One);
                     continue;
                 }
-                if (t > 0.5f) pos += new Vector2(Mathf.Sin(t * 13 + f.Seed), Mathf.Cos(t * 11 + f.Seed)) * q * 1.5f;
-                Sprites.Draw(this, person, pos, q, color, fade);
-                if (t is > 0.45f and < 1.7f)
-                {
-                    float swing = Mathf.Sin(t * 16 + f.Seed);
-                    var hand = pos + new Vector2(0, -person.Height * q * 0.55f);
-                    var tip = hand + new Vector2(Mathf.Cos(swing), -Mathf.Abs(Mathf.Sin(swing))) * q * 5f;
-                    DrawLine(hand, tip, new Color("e8e2d2") with { A = fade }, Math.Max(px, q * 0.7f));
-                    if (swing > 0.92f) DrawCircle(tip, q * 1.2f, new Color(1f, 0.95f, 0.7f, 0.9f * fade));
-                }
+                if (t > 0.5f) pos += new Vector2(Mathf.Sin(t * 13 + f.Seed), 0) * q * 0.8f;
+                Sprites.Draw(this, person, pos, q, color, fade, faceLeft);
+                // A spark where blades meet on the strike frame.
+                if (frame == Sprites.Strike && t is > 0.5f and < 1.7f && ((int)(now * 10 + f.Seed) % 3 == 0))
+                    DrawCircle(pos + new Vector2((faceLeft ? -1 : 1) * width * 0.55f, -person.Height * q * 0.5f), q * 1.3f, new Color(1f, 0.95f, 0.7f, 0.85f * fade));
             }
         }
 
