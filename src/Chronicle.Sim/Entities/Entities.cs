@@ -86,6 +86,9 @@ public sealed class Nation
     public string FallHow { get; set; } = "";
 }
 
+/// <summary>The map as it stood in one year: who owned each tile, and where the cities were (capitals flagged).</summary>
+public sealed record BorderSnapshot(int Year, short[] Owner, int[] CityTiles, int[] CityNations, bool[] Capitals);
+
 /// <summary>What is left of a city burned to the ground: its name, the race that built it, the year and who did it.</summary>
 public sealed record Ruin(int X, int Y, string Name, int Race, int Year, string By);
 

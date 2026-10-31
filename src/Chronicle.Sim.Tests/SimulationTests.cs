@@ -386,6 +386,25 @@ public class TechnologyTests
     }
 }
 
+public class BorderHistoryTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void BordersAreSnapshotEveryFiveYears()
+    {
+        var w = new World(Data, 5);
+        w.AdvanceYears(100);
+        Assert.Equal(1 + 100 / 5, w.BorderHistory.Count);
+        Assert.Equal(new[] { 1 }.Concat(Enumerable.Range(1, 20).Select(k => k * 5)), w.BorderHistory.Select(s => s.Year));
+        // Snapshots are copies: the first still shows the world as it was created.
+        Assert.Equal(new World(Data, 5).Owner, w.BorderHistory[0].Owner);
+        var last = w.BorderHistory[^1];
+        Assert.All(last.CityNations, n => Assert.InRange(n, 0, w.Nations.Count - 1));
+        Assert.True(last.Capitals.Count(c => c) >= 1);
+    }
+}
+
 public class VeteranTests
 {
     static readonly GameData Data = GameData.LoadDefault();

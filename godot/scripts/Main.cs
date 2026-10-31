@@ -65,6 +65,8 @@ public partial class Main : Node
     string? powerAtStart;
     /// <summary>For screenshots: spring, summer-storm, autumn or winter.</summary>
     string? skyAtStart;
+    /// <summary>For screenshots: open the border replay on this snapshot.</summary>
+    int bordersAtStart = -1;
     bool focusWar;
     bool startWhole, demoBattle;
 
@@ -119,6 +121,7 @@ public partial class Main : Node
                 case "--fleet": focusFleet = true; break;
                 case "--power": powerAtStart = value; break;
                 case "--season": skyAtStart = value; break;
+                case "--borders": bordersAtStart = int.Parse(value); break;
                 case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
                 case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
@@ -139,6 +142,7 @@ public partial class Main : Node
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
         if (demoBattle) StageDemoBattle();
+        if (bordersAtStart >= 0) hud.OpenBorders(bordersAtStart);
         if (skyAtStart != null)
             weather.Force(skyAtStart switch { "winter" => 0.04, "spring" => 0.37, "autumn" => 0.8, _ => 0.6 },
                 skyAtStart switch { "winter" => WeatherLayer.Sky.Snow, "spring" => WeatherLayer.Sky.Rain, "autumn" => WeatherLayer.Sky.Leaves, _ => WeatherLayer.Sky.Storm });

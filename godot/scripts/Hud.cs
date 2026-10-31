@@ -41,7 +41,8 @@ public partial class Hud : Control
 
     public Main Main { get; set; } = null!;
     public Font UiFont { get; private set; } = null!;
-    public bool Modal => historyWindow.Visible || helpWindow.Visible;
+    public bool Modal => historyWindow.Visible || helpWindow.Visible || borderWindow.Visible;
+    BorderReplay borderWindow = null!;
 
     World world = null!;
     Label yearLabel = null!, hint = null!, tipLabel = null!;
@@ -340,9 +341,17 @@ public partial class Hud : Control
         historyText.AddThemeFontSizeOverride("normal_font_size", 14);
         historyText.AddThemeFontSizeOverride("bold_font_size", 15);
         historyText.MetaClicked += meta => { CloseHistory(); OnMeta(meta.AsString()); };
-        margin.AddChild(historyText);
+        var stack = new VBoxContainer();
+        stack.AddThemeConstantOverride("separation", 10);
+        var borders = new Button { Text = "국경 변화 다시 보기", FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        borders.Pressed += () => { CloseHistory(); OpenBorders(); };
+        stack.AddChild(borders);
+        stack.AddChild(historyText);
+        margin.AddChild(stack);
         historyWindow.AddChild(margin);
         AddChild(historyWindow);
+        borderWindow = new BorderReplay { Hud = this };
+        AddChild(borderWindow);
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -750,6 +759,13 @@ public partial class Hud : Control
     }
 
     // ---------------------------------------------------------------- history window
+
+    /// <summary>Opens the border replay (on snapshot <paramref name="at"/>, or playing from the start).</summary>
+    public void OpenBorders(int at = -1)
+    {
+        Main.PauseForModal(true);
+        borderWindow.Open(world, at);
+    }
 
     public void OpenHistory()
     {

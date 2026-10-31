@@ -36,6 +36,8 @@ public sealed partial class World
     public List<Soldier> Soldiers { get; } = [];
     /// <summary>Cities burned to the ground. A new city founded on the spot clears them away.</summary>
     public List<Ruin> Ruins { get; } = [];
+    /// <summary>The borders every five years (and at the start), for replaying how the map changed.</summary>
+    public List<BorderSnapshot> BorderHistory { get; } = [];
     public IReadOnlyList<War> Wars => wars;
     public List<Person> People { get; } = [];
     public List<WarRecord> WarRecords { get; } = [];
@@ -77,6 +79,7 @@ public sealed partial class World
         SpawnInitialTribes();
         ComputeStats();
         Emit(new SimEvent { Year = Year, Type = EventType.WorldCreated, Importance = 1, Count = Nations.Count });
+        SnapshotBorders();
     }
 
     // ---------------------------------------------------------------- stepping
@@ -113,6 +116,9 @@ public sealed partial class World
         do StepRound(); while (Round != 0);
     }
 
+    void SnapshotBorders() => BorderHistory.Add(new BorderSnapshot(Year, (short[])Owner.Clone(),
+        Cities.Select(c => Idx(c.X, c.Y)).ToArray(), Cities.Select(c => c.Nation).ToArray(), Cities.Select(c => Nations[c.Nation].Capital == c.Id).ToArray()));
+
     public void AdvanceYears(int years)
     {
         for (int i = 0; i < years * 12; i++) Step();
@@ -136,6 +142,7 @@ public sealed partial class World
         ComputeStats();
         TrackPeaks();
         if (Year % 10 == 0) TakeSnapshot();
+        if (Year % 5 == 0) SnapshotBorders();
     }
 
     // ---------------------------------------------------------------- lookups
