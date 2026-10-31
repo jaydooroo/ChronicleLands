@@ -18,7 +18,7 @@ public enum Role { Villager, Soldier, General }
 /// </summary>
 public static class Sprites
 {
-    const int PersonW = 14, PersonH = 15, BuildW = 13, BuildH = 13, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, cart = null!, cartCloth = null!;

@@ -156,7 +156,7 @@ public partial class MapView : Node2D
     static Vector2 TileCenter(float x, float y) => new((x + 0.5f) * TS, (y + 0.5f) * TS);
 
     /// <summary>World units per building sprite pixel: grows with zoom but stays readable when zoomed out.</summary>
-    public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.16f, 1.1f, 5f) / zoom;
+    public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.055f, 0.4f, 2.2f) / zoom;
 
     /// <summary>World units per person sprite pixel.</summary>
     public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.032f, 0.6f, 1.6f) / zoom;
@@ -174,7 +174,7 @@ public partial class MapView : Node2D
         var sprite = Building(c);
         float q = BuildingPixel(zoom);
         var size = new Vector2(sprite.Width * q, sprite.Height * q);
-        var foot = TileCenter(c.X, c.Y) + new Vector2(0, size.Y * 0.4f);
+        var foot = TileCenter(c.X, c.Y) + new Vector2(0, size.Y * 0.3f);
         return new Rect2(foot - new Vector2(size.X / 2, size.Y), size);
     }
 

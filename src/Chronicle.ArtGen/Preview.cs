@@ -8,13 +8,12 @@ public static class Preview
     public static void Write(string path, Canvas peopleBody, Canvas peopleCloth, Canvas buildBody, Canvas buildCloth,
         Canvas cartBody, Canvas cartCloth, Canvas icons, int pw, int ph, int bw, int bh, int frames, int races, int roles)
     {
-        const int PeopleScale = 5, BuildScale = 5, IconScale = 3, Pad = 24, Gap = 6;
+        const int PeopleScale = 5, BuildScale = 3, IconScale = 3, Pad = 24, Gap = 6;
         int peopleW = frames * (pw * PeopleScale + Gap) + Pad;
         int peopleH = races * roles * (ph * PeopleScale + Gap) + races * Gap * 2;
-        int buildH = races * (bh * BuildScale + 14);
-        int buildingsW = Pad + races * (4 * (bw * BuildScale + 6) + Pad);
+        int buildingsW = Pad + 2 * (4 * (bw * BuildScale + 6) + Pad);
         int width = Math.Max(Math.Max(Pad * 2 + peopleW * 2, buildingsW), Pad * 3 + cartBody.Width * PeopleScale + icons.Width * IconScale);
-        int height = Pad + 2 * roles * (ph * PeopleScale + Gap) + Gap * 3 + Pad + bh * BuildScale + Pad + Math.Max(icons.Height * IconScale, cartBody.Height * PeopleScale) + Pad;
+        int height = Pad + 2 * roles * (ph * PeopleScale + Gap) + Gap * 3 + Pad + 2 * (bh * BuildScale + 6) + Pad + Math.Max(icons.Height * IconScale, cartBody.Height * PeopleScale) + Pad;
         var sheet = new Canvas(width, height);
         sheet.Fill(Rgba.Hex("141c21"));
 
@@ -37,12 +36,12 @@ public static class Preview
         for (int r = 0; r < races; r++)
             for (int t = 0; t < 4; t++)
             {
-                int x = Pad + r * (4 * (bw * BuildScale + 6) + Pad) + t * (bw * BuildScale + 6);
-                sheet.Blit(Crop(buildCloth, t * bw, r * bh, bw, bh), x, buildTop, BuildScale, SampleColours[r]);
-                sheet.Blit(Crop(buildBody, t * bw, r * bh, bw, bh), x, buildTop, BuildScale);
+                int x = Pad + r % 2 * (4 * (bw * BuildScale + 6) + Pad) + t * (bw * BuildScale + 6), y = buildTop + r / 2 * (bh * BuildScale + 6);
+                sheet.Blit(Crop(buildCloth, t * bw, r * bh, bw, bh), x, y, BuildScale, SampleColours[r]);
+                sheet.Blit(Crop(buildBody, t * bw, r * bh, bw, bh), x, y, BuildScale);
             }
 
-        int bottom = buildTop + bh * BuildScale + Pad;
+        int bottom = buildTop + 2 * (bh * BuildScale + 6) + Pad;
         sheet.Blit(cartCloth, Pad, bottom, PeopleScale, SampleColours[0]);
         sheet.Blit(cartBody, Pad, bottom, PeopleScale);
         sheet.Blit(icons, Pad * 2 + cartBody.Width * PeopleScale, bottom + 4, IconScale);

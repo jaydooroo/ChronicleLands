@@ -7,7 +7,7 @@ public sealed record Design(string[] Rows, string[] LegsB);
 /// The pixel art itself. Character maps are hand-shaded with explicit tones:
 /// o outline · 1 2 3 skin light/base/shadow · 4 5 hair base/shadow · e eye · A B C cloth light/base/shadow (nation colour)
 /// x X trousers/leather · m n metal light/shadow · g gold · W bone/white · w wood.
-/// Building and icon maps are flat and lit automatically (see Bake.Auto).
+/// Icon maps are flat and lit automatically (see Bake.Auto); buildings are painted in code (see BuildingArt).
 /// </summary>
 public static class Designs
 {
@@ -201,46 +201,6 @@ public static class Designs
         shared['4'] = Rgba.Hex(h4); shared['5'] = Rgba.Hex(h5);
         return new Palette(shared, Rgba.Hex(outline));
     }
-
-    public static Palette BuildingPalette(string race)
-    {
-        string wall = race switch { "sylvan" => "6b4a2b", "stonekin" => "9aa0a6", "tusk" => "a07850", _ => "d8cfb8" };
-        return new Palette(new()
-        {
-            ['w'] = Rgba.Hex(wall), ['k'] = Rgba.Hex("1b1712"), ['b'] = Rgba.Hex("6b4a2b"), ['d'] = Rgba.Hex("2e2318"),
-            ['y'] = Rgba.Hex("f3d36b"), ['g'] = Rgba.Hex("5b9a42"), ['G'] = Rgba.Hex("3b6b2c"), ['f'] = Rgba.Hex("3a3a3a"),
-            ['m'] = Rgba.Hex("8b8f94"), ['M'] = Rgba.Hex("5f6368"),
-        }, Rgba.Hex("1a1612"));
-    }
-
-    // Per race: hamlet, town, city, capital. 'c' is the nation colour.
-    public static readonly string[][][] Buildings =
-    [
-        [
-            ["....c....", "...ccc...", "..ccccc..", ".ccccccc.", "..wwwww..", "..wydww..", "..wwdww.."],
-            ["..c.....c..", ".ccc...ccc.", "ccccc.ccccc", ".www...www.", ".wyw...wdw.", ".wdw...wyw."],
-            [".....c.....", "....ccc....", "...ccccc...", ".c..wyw..c.", "ccc.www.ccc", "wwwwwdwwwww", "wywwwdwwwyw", "wwwwwwwwwww"],
-            ["cc.........", "ccc........", "f..........", "fm.m.m.m.m.", "fmmmmmmmmm.", ".mymMmMmym.", ".mmmmmmmmm.", ".mmmmddmmm.", ".mmmmddmmm."],
-        ],
-        [
-            ["..GGG..", ".GgggG.", "GgggggG", ".GgcgG.", "...w...", "..wdw.."],
-            ["..GGG..GG..", ".GgggGGggG.", "GgggggGgggG", ".GgcgG.GgG.", "...w....w..", "..wdw..wdw."],
-            ["...GGGGG...", ".GGgggggGG.", "GgggggggggG", "GggcgggcggG", ".GgggggggG.", "...GGwGG...", "....www....", "....wdw....", "...wwdww..."],
-            [".....cc....", ".....c.....", ".....f.....", "...GGfGG...", ".GGgggggGG.", "GgggggggggG", "GggcgggcggG", ".GgggggggG.", "....www....", "....wdw....", "...wwdww..."],
-        ],
-        [
-            ["...MMM...", "..MwwwM..", ".MwwwwwM.", "MwwwdwwwM", "MwwwdwwwM"],
-            ["....MMM....", "...MwwwM...", "..MwwcwwM..", ".MwwwwwwwM.", "MwwwwdwwwwM", "MwwwwdwwwwM"],
-            [".....M.....", "....MwM....", "...MwwwM...", "..MwycywM..", ".MwwwwwwwM.", "MwwdwwwdwwM", "MwwdwwwdwwM"],
-            [".....cc....", ".....c.....", ".....f.....", "....MfM....", "...MwwwM...", "..MwycywM..", ".MwwwwwwwM.", "MwwwwddwwwM", "MwwwwddwwwM"],
-        ],
-        [
-            ["...f...", "..cwc..", ".cwwwc.", "cwwdwwc"],
-            ["..f.....f..", ".cwc...cwc.", "cwwwc.cwwwc", "wwdww.wwdww"],
-            [".....f.....", "..f.cwc.f..", ".cwcwwwcwc.", "cwwwwdwwwwc", "wwdwwdwwdww"],
-            ["f....f....f", "c...cwc...c", "f..cwwwc..f", "f.cwwwwwc.f", "fcwwwdwwwcf", "wwwwwdwwwww"],
-        ],
-    ];
 
     // Toolbar icons in the order of the game's Tool enum.
     public static readonly Dictionary<string, string[]> Icons = new()

@@ -294,6 +294,7 @@ public partial class Main : Node
         var peopleFilter = cam.Zoom.X * MapView.TS < 16 ? CanvasItem.TextureFilterEnum.LinearWithMipmaps : CanvasItem.TextureFilterEnum.Nearest;
         units.TextureFilter = peopleFilter;
         battles.TextureFilter = peopleFilter;
+        map.TextureFilter = peopleFilter; // buildings and armies; the ground sprites keep their own nearest filter
         map.Frac = speed > 0 ? (float)Math.Clamp(accumulator, 0, 1) : 1f;
         map.QueueRedraw();
         units.QueueRedraw();

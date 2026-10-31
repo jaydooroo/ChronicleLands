@@ -36,16 +36,15 @@ cartCloth.Save(Path.Combine(outDir, "cart_cloth.png"));
 
 // ---------------------------------------------------------------- buildings
 
-const int BuildW = 13, BuildH = 13;
+const int BuildW = BuildingArt.W, BuildH = BuildingArt.H;
 var buildBody = new Canvas(BuildW * 4, BuildH * races.Length);
 var buildCloth = new Canvas(buildBody.Width, buildBody.Height);
 for (int r = 0; r < races.Length; r++)
     for (int tier = 0; tier < 4; tier++)
     {
-        var (body, cloth) = Bake.Auto(Designs.Buildings[r][tier], Designs.BuildingPalette(races[r]));
-        int cx = tier * BuildW + (BuildW - body.Width) / 2, cy = r * BuildH + (BuildH - body.Height);
-        buildBody.Blit(body, cx, cy);
-        buildCloth.Blit(cloth, cx, cy);
+        var (body, cloth) = BuildingArt.Paint(races[r], tier);
+        buildBody.Blit(body, tier * BuildW, r * BuildH);
+        buildCloth.Blit(cloth, tier * BuildW, r * BuildH);
     }
 buildBody.Save(Path.Combine(outDir, "buildings.png"));
 buildCloth.Save(Path.Combine(outDir, "buildings_cloth.png"));

@@ -23,6 +23,12 @@ public sealed class Canvas(int width, int height)
         Pixels[k + 3] = (byte)(outA * 255);
     }
 
+    public void Clear(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return;
+        Array.Clear(Pixels, (y * Width + x) * 4, 4);
+    }
+
     public Rgba Get(int x, int y)
     {
         int k = (y * Width + x) * 4;

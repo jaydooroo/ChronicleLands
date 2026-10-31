@@ -38,8 +38,8 @@
     "file": "buildings.png",
     "cloth": "buildings_cloth.png",
     "cell": [
-      13,
-      13
+      40,
+      36
     ],
     "rows": [
       "human",
