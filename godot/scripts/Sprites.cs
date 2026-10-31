@@ -18,12 +18,13 @@ public enum Role { Villager, Soldier, General }
 /// </summary>
 public static class Sprites
 {
+    const int Tiers = 4;
     const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
-    static readonly Dictionary<(int race, Role role, int frame), SpritePair> personCache = [];
+    static readonly Dictionary<(int race, Role role, int frame, int tier), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
     static readonly Dictionary<(int race, int variant), SpritePair> houseCache = [];
     static readonly Dictionary<(int race, int kind), SpritePair> structureCache = [];
@@ -71,15 +72,25 @@ public static class Sprites
     }
 
     /// <summary>A frame of a person: 0–3 walking, <see cref="WindUp"/> and <see cref="Strike"/> for fighting or hoeing.</summary>
-    public static SpritePair Person(int race, Role role, int frame = 1)
+    public static SpritePair Person(int race, Role role, int frame = 1, int tier = 1)
     {
         race = Math.Clamp(race, 0, 3);
         frame = Math.Clamp(frame, 0, 5);
-        if (!personCache.TryGetValue((race, role, frame), out var s))
-            personCache[(race, role, frame)] = s = new SpritePair(people, peopleCloth,
-                new Rect2(frame * PersonW, (race * Roles + (int)role) * PersonH, PersonW, PersonH));
+        tier = Math.Clamp(tier, 0, Tiers - 1);
+        if (!personCache.TryGetValue((race, role, frame, tier), out var s))
+            personCache[(race, role, frame, tier)] = s = new SpritePair(people, peopleCloth,
+                new Rect2(frame * PersonW, ((race * Tiers + tier) * Roles + (int)role) * PersonH, PersonW, PersonH));
         return s;
     }
+
+    /// <summary>
+    /// Which kit soldiers carry in an era: 0 the first two eras (stone and bronze), 1 the next two (iron and steel),
+    /// 2 the fifth (gunpowder, nature magic, steam, blood rites), 3 the last two.
+    /// </summary>
+    public static int Tier(int era) => era <= 1 ? 0 : era <= 3 ? 1 : era == 4 ? 2 : 3;
+
+    /// <summary>Later-era cities are drawn in the second half of the buildings sheet.</summary>
+    public static bool LateEra(int era) => era >= 4;
 
     /// <summary>The walk cycle frame for a moment in time; <paramref name="offset"/> keeps neighbours out of step.</summary>
     public static int WalkFrame(double time, int offset) => (int)((time * 8 + offset) % WalkFrames + WalkFrames) % WalkFrames;
@@ -89,12 +100,12 @@ public static class Sprites
 
     public static SpritePair Villager(int race) => Person(race, Role.Villager);
 
-    public static SpritePair Building(int race, int tier)
+    public static SpritePair Building(int race, int tier, bool late = false)
     {
         race = Math.Clamp(race, 0, 3);
-        tier = Math.Clamp(tier, 0, 3);
-        if (!buildingCache.TryGetValue((race, tier), out var s))
-            buildingCache[(race, tier)] = s = new SpritePair(buildings, buildingsCloth, new Rect2(tier * BuildW, race * BuildH, BuildW, BuildH));
+        int col = Math.Clamp(tier, 0, 3) + (late ? 4 : 0);
+        if (!buildingCache.TryGetValue((race, col), out var s))
+            buildingCache[(race, col)] = s = new SpritePair(buildings, buildingsCloth, new Rect2(col * BuildW, race * BuildH, BuildW, BuildH));
         return s;
     }
 

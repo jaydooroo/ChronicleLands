@@ -435,6 +435,27 @@ public partial class Hud : Control
                Muted("지도나 목록에서 국가를 클릭하면 지도자, 연구, 자원, 외교 상태와 연표를 볼 수 있습니다.");
     }
 
+    /// <summary>What a race's soldiers carry at each gear tier (see Sprites.Tier).</summary>
+    static string GearName(string race, int tier) => (race, tier) switch
+    {
+        ("human", 0) => "돌창과 나무 방패",
+        ("human", 1) => "투구, 쇠창, 철 방패",
+        ("human", 2) => "삼각모와 머스킷",
+        ("human", _) => "군모와 총검 소총",
+        ("sylvan", 0) => "두건과 짧은 활",
+        ("sylvan", 1) => "잎 관과 긴 활",
+        ("sylvan", 2) => "빛나는 지팡이",
+        ("sylvan", _) => "사슴뿔 관과 수정 지팡이",
+        ("stonekin", 0) => "가죽 모자와 곡괭이",
+        ("stonekin", 1) => "투구, 도끼, 방패",
+        ("stonekin", 2) => "증기 고글과 수포",
+        ("stonekin", _) => "룬 갑주와 전쟁 망치",
+        ("tusk", 0) => "몽둥이",
+        ("tusk", 1) => "투구와 도끼",
+        ("tusk", 2) => "뿔 투구, 뼈 갑옷, 식칼",
+        _ => "가시 철갑과 언월도",
+    };
+
     string NationNow(Nation n)
     {
         var race = world.RaceOf(n);
@@ -444,7 +465,7 @@ public partial class Hud : Control
         if (!n.Alive) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]이미 사라진 나라입니다.[/color]");
         sb.AppendLine($"{Muted("지도자")} {n.Leader.Name} ({world.Data.Traits[n.Leader.Trait].Name})");
         sb.AppendLine($"{Muted("인구")} {n.Pop * 50:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
-        sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}");
+        sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}   {Muted("장비")} {GearName(race.Key, Sprites.Tier(n.Era))}");
         if (n.Era < world.Data.MaxEra)
         {
             double cost = world.Data.Eras[n.Era + 1].Cost;

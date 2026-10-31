@@ -5,10 +5,11 @@ namespace Chronicle.ArtGen;
 /// Tones are chosen by letter (see Designs) and the outline is added around the finished silhouette, so every
 /// combination of race, role and pose comes out clean without drawing each frame by hand.
 /// Frames: 0–3 walk cycle, 4 wind-up, 5 strike (or hoe up / hoe down for villagers).
+/// Soldiers and generals come in four gear tiers that follow the eras (see GearTier in the game).
 /// </summary>
 public static class Characters
 {
-    public const int W = 12, H = 13, Frames = 6;
+    public const int W = 12, H = 13, Frames = 6, Tiers = 4;
 
     public static readonly string[] Races = ["human", "sylvan", "stonekin", "tusk"];
     public static readonly string[] Roles = ["villager", "soldier", "general"];
@@ -20,22 +21,47 @@ public static class Characters
 
     static readonly string[] Face = ["...2e22e3...", "...222223...", "....2233...."];
 
-    static string[] Head(string race, string role) => (race, role) switch
+    /// <summary>Villagers keep their everyday look; soldiers' headgear changes with the gear tier; generals add gold.</summary>
+    static string[] Head(string race, string role, int tier)
     {
-        ("human", "villager") => ["....4444....", "...444445...", "...412225...", .. Face],
-        ("human", "soldier") => ["....mmmm....", "...mmmmmn...", "...nnnnnn...", .. Face],
-        ("human", _) => ["....gggg....", "...gmmmmg...", "...nnnnnn...", .. Face],
+        if (role == "villager") return VillagerHead(race);
+        var head = SoldierHead(race, tier);
+        if (role != "general") return head;
+        // A general wears the same kit with a gold crest.
+        var crest = head.ToArray();
+        crest[0] = new string(crest[0].Select(c => c == '.' ? '.' : 'g').ToArray());
+        return crest;
+    }
 
-        ("sylvan", "general") => [".....AB.....", "....ABBC....", "...AgggBC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
-        ("sylvan", _) => [".....AB.....", "....ABBC....", "...ABBBBC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+    static string[] VillagerHead(string race) => race switch
+    {
+        "human" => ["....4444....", "...444445...", "...412225...", .. Face],
+        "sylvan" => [".....AB.....", "....ABBC....", "...ABBBBC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+        "stonekin" => ["....4444....", "...444444...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
+        _ => [".....5......", "....5455....", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
+    };
 
-        ("stonekin", "villager") => ["....4444....", "...444444...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
-        ("stonekin", "soldier") => ["....mmmm....", "...mmmmmn...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
-        ("stonekin", _) => ["....gggg....", "...gmmmmg...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
+    static string[] SoldierHead(string race, int tier) => (race, tier) switch
+    {
+        ("human", 0) => ["....4444....", "...444445...", "...4xxxx5...", .. Face],
+        ("human", 1) => ["....mmmm....", "...mmmmmn...", "...nnnnnn...", .. Face],
+        ("human", 2) => ["...BBBBBB...", "..ABBBBBBC..", "...444445...", .. Face],
+        ("human", _) => ["....nnnn....", "...nnnnnnn..", "...xxxxxxx..", .. Face],
 
-        ("tusk", "villager") => [".....5......", "....5455....", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
-        ("tusk", "soldier") => [".....5......", "...mmmmmn...", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
-        _ => ["..W......W..", "..WW5455WW..", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
+        ("sylvan", 0) => [".....AB.....", "....ABBC....", "...ABBBBC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+        ("sylvan", 1) => [".....vv.....", "....AvvC....", "...ABBBBC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+        ("sylvan", 2) => [".....AB.....", "....ABBC....", "...AyyyyC...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+        ("sylvan", _) => [".W.......W..", "..W.AB..W...", "...WyyyyW...", "..2B2e2eC2..", "...B2222C...", "....B23C...."],
+
+        ("stonekin", 0) => ["....xxxx....", "...444444...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
+        ("stonekin", 1) => ["....mmmm....", "...mmmmmn...", "...2e22e3...", "..54444445..", "..54444445..", "...544445..."],
+        ("stonekin", 2) => ["....mmmm....", "...mmmmmn...", "...gegge3...", "..54444445..", "..54444445..", "...544445..."],
+        ("stonekin", _) => ["....mmmm....", "...mmmmmn...", "...mymmyn...", "..5mmmmmn5..", "..54444445..", "...544445..."],
+
+        ("tusk", 0) => [".....5......", "....5455....", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
+        ("tusk", 1) => [".....5......", "...mmmmmn...", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
+        ("tusk", 2) => ["..W......W..", "..WmmmmmnW..", "...222223...", "...2e22e3...", "...W2222W...", "....2233...."],
+        _ => [".....m......", "...mmmmmn...", "...nnnnnn...", "...2e22e3...", "...W2222W...", "....2233...."],
     };
 
     // Stonekin are short: head and body sit two rows lower and their legs are shorter.
@@ -43,17 +69,44 @@ public static class Characters
 
     // ---------------------------------------------------------------- bodies (rows 6–9, robes reach row 11)
 
-    static Layer[] Body(string race, string role)
+    static Layer[] Body(string race, string role, int tier)
     {
         int d = Drop(race);
+        bool armed = role != "villager";
         if (race == "sylvan")
-            return [new(6, ["...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "....BBBC...."])];
+        {
+            var robe = new Layer(6, ["...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "....BBBC...."]);
+            if (!armed || tier == 0) return [robe];
+            if (tier == 1) return [robe, new(6, ["...vvvvvv...", "....vvvv...."])];          // leaf mantle
+            return [robe, new(6, ["...vvvvvv...", "....vvvv...."]), new(10, ["...yBBBBy..."])]; // and glowing hem
+        }
         if (race == "stonekin")
-            return [new(6 + d, ["..AABBBBCC..", "..ABBBBBBC..", "...xxxxxX..."])];
+        {
+            var coat = new Layer(6 + d, ["..AABBBBCC..", "..ABBBBBBC..", "...xxxxxX..."]);
+            return (armed ? tier : 0) switch
+            {
+                2 => [coat, new(6 + d, ["..mmBBBBmm.."])],                       // steam-age plates
+                3 => [coat, new(6 + d, ["..mmmmmmmn..", "..mnmmmmnn.."])],      // rune plate
+                _ => [coat],
+            };
+        }
         var tunic = new Layer(6 + d, ["...ABBBBC...", "...ABBBBC...", "...ABBBBC...", "...xxxxxX..."]);
-        if (role != "villager" && race == "human") return [tunic, new(6, ["....mmmn....", "....mmnn...."])];
-        if (role != "villager" && race == "tusk") return [tunic, new(6, ["..n......n..", "....WWW....."])];
-        return [tunic];
+        if (!armed) return [tunic];
+        if (race == "human")
+            return tier switch
+            {
+                0 => [tunic],
+                1 => [tunic, new(6, ["....mmmn....", "....mmnn...."])],                    // mail
+                2 => [tunic, new(6, ["....W.......", ".....W......", "......W....."])],   // cross-belt
+                _ => [tunic, new(6, [".....m......", ".....m......"]), new(9, ["...xxxxxX..."])], // buttoned uniform
+            };
+        return tier switch // tusk
+        {
+            0 => [tunic],
+            1 => [tunic, new(6, ["..n......n..", "....WWW....."])],                          // pauldrons
+            2 => [tunic, new(6, ["..W......W..", "...WWWWW...."])],                          // bone armour
+            _ => [tunic, new(5, ["..m......m..", ".mn......nm.", "....nnn....."])],          // spiked iron
+        };
     }
 
     static Layer? Cape(string race, string role) =>
@@ -92,13 +145,24 @@ public static class Characters
 
     // ---------------------------------------------------------------- held items
 
-    static Layer? Shield(string race, string role) =>
-        role != "villager" && race is "human" or "stonekin"
-            ? new(7 + Drop(race), [".mn.........", "mmmn........", "mmmn........", ".nn........."])
-            : null;
+    static Layer? Shield(string race, string role, int tier)
+    {
+        if (role == "villager") return null;
+        int d = Drop(race);
+        return (race, tier) switch
+        {
+            ("human", 0) => new(7, [".ww.........", "wwww........", ".ww........."]),
+            ("human", 1) => new(7, [".mn.........", "mmmn........", "mmmn........", ".nn........."]),
+            ("stonekin", 1 or 2) => new(7 + d, [".mn.........", "mmmn........", "mmmn........", ".nn........."]),
+            ("stonekin", 3) => new(7 + d, [".mn.........", "mymn........", "mmmn........", ".nn........."]),
+            _ => null, // muskets, rifles, staves and two-handed weapons leave no hand free
+        };
+    }
 
-    /// <summary>The weapon (or the villager's hoe) for a race in a pose: carried, raised, or striking.</summary>
-    static Layer? Held(string race, string role, string pose)
+    static string[] Shaft(string top, int length) => [.. top.Split('|'), .. Enumerable.Repeat("..........w.", length)];
+
+    /// <summary>The weapon (or the villager's hoe) for a race, gear tier and pose: carried, raised, or striking.</summary>
+    static Layer? Held(string race, string role, string pose, int tier)
     {
         int d = Drop(race);
         if (role == "villager")
@@ -108,23 +172,57 @@ public static class Characters
                 "strike" => new(8 + d, ["..........w.", "..........w.", "...........b"]),
                 _ => null,
             };
-        return (race, pose) switch
+        return (race, tier, pose) switch
         {
-            ("human", "raise") => new(0, [".........m..", ".........m..", ".........w..", ".........w..", ".........w..", ".........w..", ".........w.."]),
-            ("human", "strike") => new(6, ["...........m"]),
-            ("human", _) => new(0, ["..........m.", "..........m.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w."]),
+            // Humans: stone-tipped spear, steel spear, musket, bayonet rifle.
+            ("human", <= 1, "raise") => new(0, [$".........{(tier == 0 ? 'b' : 'm')}..", $".........{(tier == 0 ? 'b' : 'm')}..", ".........w..", ".........w..", ".........w..", ".........w..", ".........w.."]),
+            ("human", <= 1, "strike") => new(6, [$"...........{(tier == 0 ? 'b' : 'm')}"]),
+            ("human", <= 1, _) => new(0, Shaft(tier == 0 ? "..........b.|..........b." : "..........m.|..........m.", 9)),
+            ("human", 2, "raise") => new(5, ["......wwwnnn"]),
+            ("human", 2, "strike") => new(4, ["...........g", "......wwwnnn"]),
+            ("human", 2, _) => new(1, ["..........n.", "..........n.", "..........n.", "..........n.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w."]),
+            ("human", _, "raise") => new(5, ["......wwnnnm"]),
+            ("human", _, "strike") => new(4, ["...........g", "......wwnnnm"]),
+            ("human", _, _) => new(0, ["..........m.", "..........n.", "..........n.", "..........n.", "..........n.", "..........w.", "..........w.", "..........w.", "..........w.", "..........w."]),
 
-            ("sylvan", "raise") => new(4, ["..........w.", "...........w", "..........Ww", "...........w", "..........w."]),
-            ("sylvan", "strike") => new(5, ["..........w.", "...........w", ".........WWm", "...........w", "..........w."]),
-            ("sylvan", _) => new(4, ["..........w.", "...........w", "...........w", "...........w", "..........w."]),
+            // Sylvans: bow, longbow, glowing staff, crystal staff.
+            ("sylvan", <= 1, "raise") => new(4 - tier, ["..........w.", "...........w", "..........Ww", "...........w", "..........w.", .. tier == 1 ? new[] { "..........w." } : []]),
+            ("sylvan", <= 1, "strike") => new(5 - tier, ["..........w.", "...........w", ".........WWm", "...........w", "..........w.", .. tier == 1 ? new[] { "..........w." } : []]),
+            ("sylvan", <= 1, _) => new(4 - tier, ["..........w.", "...........w", "...........w", "...........w", "..........w.", .. tier == 1 ? new[] { "..........w." } : []]),
+            ("sylvan", 2, "raise") => new(0, [".........Yy.", ".........yw.", ".........w..", ".........w..", ".........w.."]),
+            ("sylvan", 2, "strike") => new(4, ["..........YY", "........wwwy", "..........YY"]),
+            ("sylvan", 2, _) => new(1, Shaft("..........y.", 9)),
+            ("sylvan", _, "raise") => new(0, [".........YYY", ".........yYy", ".........w..", ".........w..", ".........w.."]),
+            ("sylvan", _, "strike") => new(3, ["..........YY", ".........YyY", "........wwwy", ".........YyY", "..........YY"]),
+            ("sylvan", _, _) => new(0, Shaft("..........Y.|.........yyy|..........y.", 8)),
 
-            ("stonekin", "raise") => new(1 + d, ["........mm..", "........mw..", ".........w..", ".........w.."]),
-            ("stonekin", "strike") => new(6 + d, ["..........wm", "...........m"]),
-            ("stonekin", _) => new(4 + d, ["..........mm", "..........mw", "..........w.", "..........w.", "..........w."]),
+            // Stonekin: pick, axe, hand cannon, rune hammer.
+            ("stonekin", 0, "raise") => new(1 + d, ["........nmm.", ".........w..", ".........w..", ".........w.."]),
+            ("stonekin", 0, "strike") => new(6 + d, ["..........wm", "...........n"]),
+            ("stonekin", 0, _) => new(4 + d, ["........nmm.", "..........w.", "..........w.", "..........w."]),
+            ("stonekin", 1, "raise") => new(1 + d, ["........mm..", "........mw..", ".........w..", ".........w.."]),
+            ("stonekin", 1, "strike") => new(6 + d, ["..........wm", "...........m"]),
+            ("stonekin", 1, _) => new(4 + d, ["..........mm", "..........mw", "..........w.", "..........w.", "..........w."]),
+            ("stonekin", 2, "raise") => new(6 + d, ["........nnnm"]),
+            ("stonekin", 2, "strike") => new(5 + d, ["...........g", "........nnnm"]),
+            ("stonekin", 2, _) => new(5 + d, ["..........nn", "..........nm", "..........w.", "..........w."]),
+            ("stonekin", _, "raise") => new(0, ["........mmm.", "........mym.", ".........w..", ".........w.."]),
+            ("stonekin", _, "strike") => new(5 + d, ["..........mm", "........wwmy", "..........mm"]),
+            ("stonekin", _, _) => new(2 + d, [".........mmm", ".........mym", "..........w.", "..........w.", "..........w.", "..........w."]),
 
-            ("tusk", "raise") => new(0, ["........ww..", "........ww..", ".........w..", ".........w.."]),
-            ("tusk", "strike") => new(5, ["..........ww", "...........w"]),
-            _ => new(3, ["..........ww", "..........ww", "..........w.", "..........w.", "..........w.", "..........w."]),
+            // Tusk: club, axe, bone cleaver, iron glaive.
+            ("tusk", 0, "raise") => new(1, ["........ww..", "........ww..", ".........w..", ".........w.."]),
+            ("tusk", 0, "strike") => new(5, ["..........ww", "...........w"]),
+            ("tusk", 0, _) => new(4, ["..........ww", "..........ww", "..........w.", "..........w."]),
+            ("tusk", 1, "raise") => new(0, ["........mm..", "........mw..", ".........w..", ".........w.."]),
+            ("tusk", 1, "strike") => new(5, ["..........wm", "...........m"]),
+            ("tusk", 1, _) => new(3, ["..........mm", "..........mw", "..........w.", "..........w.", "..........w.", "..........w."]),
+            ("tusk", 2, "raise") => new(0, ["........WW..", "........WW..", ".........w..", ".........w.."]),
+            ("tusk", 2, "strike") => new(5, ["..........wW", "...........W"]),
+            ("tusk", 2, _) => new(2, ["..........WW", "..........WW", "..........Ww", "..........w.", "..........w.", "..........w."]),
+            ("tusk", _, "raise") => new(0, ["........mm..", ".........m..", ".........w..", ".........w..", ".........w.."]),
+            ("tusk", _, "strike") => new(5, ["..........wm", "...........m"]),
+            _ => new(0, Shaft("...........m|..........mm", 9)),
         };
     }
 
@@ -136,7 +234,7 @@ public static class Characters
         (1, "raise", "raise"), (0, "strike", "strike"),
     ];
 
-    public static string[] Compose(string race, string role, int frame)
+    public static string[] Compose(string race, string role, int frame, int tier = 1)
     {
         var grid = Enumerable.Range(0, H).Select(_ => new char[W]).ToArray();
         foreach (var row in grid) Array.Fill(row, '.');
@@ -145,13 +243,13 @@ public static class Characters
 
         Stamp(grid, Cape(race, role));
         Stamp(grid, LegsFor(race, legs));
-        foreach (var layer in Body(race, role)) Stamp(grid, layer);
+        foreach (var layer in Body(race, role, tier)) Stamp(grid, layer);
         Stamp(grid, ArmsFor(race, arms));
         if (arms == "raise") Stamp(grid, RaisedArm(race));
-        var head = Head(race, role);
+        var head = Head(race, role, tier);
         Stamp(grid, new Layer(Drop(race), head));
-        Stamp(grid, Shield(race, role));
-        Stamp(grid, Held(race, role, acting ? held : "carry"));
+        Stamp(grid, Shield(race, role, tier));
+        Stamp(grid, Held(race, role, acting ? held : "carry", tier));
         return grid.Select(r => new string(r)).ToArray();
     }
 

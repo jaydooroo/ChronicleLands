@@ -14,7 +14,7 @@ public partial class BattleLayer : Node2D
     sealed record Arrow(Vector2 From, Vector2 To, double Start, float Flight);
 
     /// <summary>One soldier killed: it topples, lies a moment and fades.</summary>
-    sealed record Faller(Vector2 Pos, int Nation, int Race, double Start, bool Left);
+    sealed record Faller(Vector2 Pos, int Nation, int Race, int Tier, double Start, bool Left);
 
     sealed record Rout(Vector2 Pos, int Winner, double Start);
 
@@ -54,7 +54,7 @@ public partial class BattleLayer : Node2D
         switch (cue.Kind)
         {
             case CueKind.Death when cue.NationA >= 0 && fallers.Count < MaxFallers:
-                fallers.Add(new Faller(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, World.Nations[cue.NationA].Race, now, cue.FacesLeft));
+                fallers.Add(new Faller(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, World.Nations[cue.NationA].Race, Sprites.Tier(World.Nations[cue.NationA].Era), now, cue.FacesLeft));
                 break;
             case CueKind.Battle when cue.NationA >= 0:
                 routs.Add(new Rout(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, now));
@@ -103,7 +103,7 @@ public partial class BattleLayer : Node2D
             if (tip >= 1) DrawCircle(f.Pos + new Vector2(0, q), q * 2.2f, new Color(0.35f, 0.08f, 0.06f, 0.45f * fade));
             // Mirroring goes into the transform: Sprites.Draw's own flip would replace the rotation.
             DrawSetTransform(f.Pos, (f.Left ? 1 : -1) * tip * Mathf.Pi / 2, new Vector2(f.Left ? -1 : 1, 1));
-            Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier), Vector2.Zero, q, color.Darkened(0.5f * tip), (1 - 0.25f * tip) * fade);
+            Sprites.Draw(this, Sprites.Person(f.Race, Role.Soldier, 1, f.Tier), Vector2.Zero, q, color.Darkened(0.5f * tip), (1 - 0.25f * tip) * fade);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 

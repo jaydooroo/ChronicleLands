@@ -31,6 +31,12 @@ public static class BuildingArt
     static readonly Mat Gold = M("ffe596", "e3b54a", "b08530", "7a5a1e");
     static readonly Mat Hide = M("ecd0a4", "c9a272", "9b7750", "6a4e32");
     static readonly Mat Bone = M("fffbee", "ebe3ca", "c2b89c", "918870");
+    static readonly Mat Brick = M("de9268", "b9633f", "8c4630", "5e2c20");
+    static readonly Mat Smoke = M("d8d8d4", "b4b4b0", "8e8e8a", "6a6a66");
+    static readonly Mat MagicLeaves = M("a8f2d0", "5cc49a", "3a8a6c", "24544a");
+
+    // Swapped while painting a later era: humans build in brick, sylvan canopies take on a magical hue.
+    static Mat houseWall = Plaster, canopy = Leaves;
     static readonly Rgba Outline = Rgba.Hex("1a1612");
 
     sealed class Painter(int w = W, int h = H)
@@ -46,6 +52,8 @@ public static class BuildingArt
             else { ClothLayer.Clear(x, y); Body.Set(x, y, c); }
             filled[y * w + x] = true;
         }
+
+        public bool IsFilled(int x, int y) => Filled(x, y);
 
         bool Filled(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && filled[y * w + x];
 
@@ -214,9 +222,12 @@ public static class BuildingArt
 
     static int Hash(int x, int y) => (int)((uint)(x * 73856093 ^ y * 19349663 ^ 0x5bd1e995) % 1009);
 
-    public static (Canvas body, Canvas cloth) Paint(string race, int tier)
+    /// <summary>A city building. <paramref name="late"/> paints it as it looks from the fifth era on.</summary>
+    public static (Canvas body, Canvas cloth) Paint(string race, int tier, bool late = false)
     {
         var p = new Painter();
+        houseWall = late ? Brick : Plaster;
+        canopy = late ? MagicLeaves : Leaves;
         switch (race)
         {
             case "sylvan": Sylvan(p, tier); break;
@@ -224,7 +235,65 @@ public static class BuildingArt
             case "tusk": Tusk(p, tier); break;
             default: Human(p, tier); break;
         }
+        if (late) LateTouches(p, race, tier);
+        houseWall = Plaster;
+        canopy = Leaves;
         return p.Finish();
+    }
+
+    /// <summary>
+    /// What a later era adds: smokestacks for industrial humans, glowing motes in the sylvans' magic trees,
+    /// steam pipes and brass gears for the stonekin, iron-banded tents and war banners for the tusk empire.
+    /// </summary>
+    static void LateTouches(Painter p, string race, int tier)
+    {
+        switch (race)
+        {
+            case "sylvan":
+                for (int k = 0; k < 6 + tier * 3; k++)
+                {
+                    int x = 4 + Hash(k, tier) % 32, y = 1 + Hash(tier, k) % 18;
+                    if (p.IsFilled(x, y)) p.Dot(x, y, Glow, k % 2);
+                }
+                p.Lantern(3, 30); p.Lantern(37, 30);
+                break;
+            case "stonekin":
+                foreach (int x in tier >= 2 ? new[] { 4, 34 } : new[] { 32 })
+                {
+                    p.Masonry(x, 16, 2, 19, Rock, 1);
+                    p.Dot(x, 15, Glow, 0); p.Dot(x + 1, 15, Glow, 1);
+                    p.Blob(x + 1, 12, 2, 2, Smoke, int.MaxValue, false);
+                }
+                if (tier >= 2)
+                    foreach (int x in new[] { 9, 31 })
+                    {
+                        p.Blob(x, 24, 2, 2, Gold, int.MaxValue, false);
+                        p.Dot(x, 24, Dark, 3);
+                    }
+                break;
+            case "tusk":
+                for (int y = 22; y <= 32; y += 5)
+                    for (int x = 2; x < 38; x++)
+                        if (p.IsFilled(x, y) && p.IsFilled(x, y - 1) && p.IsFilled(x, y + 1)) p.Dot(x, y, Granite, x % 3 == 0 ? 2 : 1);
+                p.Flag(2, 16, 19);
+                p.Flag(37, 16, 19, 2);
+                break;
+            default:
+                if (tier >= 2)
+                {
+                    // A factory chimney smoking beside the town.
+                    p.Masonry(35, 8, 3, 27, Brick, 1);
+                    p.Blob(36, 5, 2, 2, Smoke, int.MaxValue, false);
+                    p.Blob(38, 2, 2, 2, Smoke, int.MaxValue, false);
+                }
+                if (tier == 3)
+                    foreach (int x in new[] { 6, 30 })
+                    {
+                        p.Box(x, 19, 4, 2, Dark, 1); // cannon on the walls
+                        p.Dot(x + (x < 20 ? -1 : 4), 19, Dark, 3);
+                    }
+                break;
+        }
     }
 
     // ---------------------------------------------------------------- strategic buildings
@@ -477,7 +546,10 @@ public static class BuildingArt
     {
         int ground = 34, h = ground - wallTop + 1;
         if (chimney) p.Masonry(x + w - 5, wallTop - roofH - 2, 3, roofH + 2, Stone, 1);
-        p.Box(x, wallTop, w, h, Plaster);
+        p.Box(x, wallTop, w, h, houseWall);
+        if (houseWall == Brick)
+            for (int y = wallTop + 1; y <= ground; y += 2)
+                for (int xx = x + (y / 2 % 2) * 2; xx < x + w; xx += 4) p.Dot(xx, y, Brick, 2); // brick courses
         for (int y = wallTop; y <= ground; y++) { p.Dot(x, y, Timber, 1); p.Dot(x + w - 1, y, Timber, 2); }
         for (int xx = x; xx < x + w; xx++) p.Dot(xx, wallTop, Timber, 2);
         int mid = wallTop + h / 2;
@@ -537,7 +609,7 @@ public static class BuildingArt
             int flare = y >= 32 ? 34 - y == 0 ? 2 : 1 : 0;
             p.Box(cx - trunkW / 2 - flare, y, trunkW + flare * 2, 1, Bark, 1);
         }
-        p.Blob(cx, top + ry / 2 + 1, rx, ry, Leaves);
+        p.Blob(cx, top + ry / 2 + 1, rx, ry, canopy);
     }
 
     static void Platform(Painter p, int x0, int x1, int y)

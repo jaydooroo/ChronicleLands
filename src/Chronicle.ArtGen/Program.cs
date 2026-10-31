@@ -10,25 +10,55 @@ Directory.CreateDirectory(outDir);
 
 // ---------------------------------------------------------------- characters
 
-// One row per race and role (race-major), one column per frame: walk ×4, wind-up, strike.
+// One row per race, gear tier and role (in that order), one column per frame: walk ×4, wind-up, strike.
 const int PersonW = Characters.W + 2, PersonH = Characters.H + 2;
 string[] races = Characters.Races;
 string[] roles = Characters.Roles;
+int tiers = Characters.Tiers;
 
-var peopleBody = new Canvas(PersonW * Characters.Frames, PersonH * races.Length * roles.Length);
+var peopleBody = new Canvas(PersonW * Characters.Frames, PersonH * races.Length * tiers * roles.Length);
 var peopleCloth = new Canvas(peopleBody.Width, peopleBody.Height);
+// The contact sheet shows tier 1 (the classic look); the era sheet below shows every tier.
+var previewBody = new Canvas(peopleBody.Width, PersonH * races.Length * roles.Length);
+var previewCloth = new Canvas(previewBody.Width, previewBody.Height);
 for (int r = 0; r < races.Length; r++)
-    for (int role = 0; role < roles.Length; role++)
-        for (int frame = 0; frame < Characters.Frames; frame++)
-        {
-            var rows = Characters.Compose(races[r], roles[role], frame);
-            var (body, cloth) = Bake.Composed(rows, Designs.RacePalette(races[r]));
-            int cx = frame * PersonW, cy = (r * roles.Length + role) * PersonH;
-            peopleBody.Blit(body, cx, cy);
-            peopleCloth.Blit(cloth, cx, cy);
-        }
+    for (int tier = 0; tier < tiers; tier++)
+        for (int role = 0; role < roles.Length; role++)
+            for (int frame = 0; frame < Characters.Frames; frame++)
+            {
+                var rows = Characters.Compose(races[r], roles[role], frame, tier);
+                var (body, cloth) = Bake.Composed(rows, Designs.RacePalette(races[r]));
+                int cx = frame * PersonW, cy = ((r * tiers + tier) * roles.Length + role) * PersonH;
+                peopleBody.Blit(body, cx, cy);
+                peopleCloth.Blit(cloth, cx, cy);
+                if (tier != 1) continue;
+                previewBody.Blit(body, cx, (r * roles.Length + role) * PersonH);
+                previewCloth.Blit(cloth, cx, (r * roles.Length + role) * PersonH);
+            }
 peopleBody.Save(Path.Combine(outDir, "people.png"));
 peopleCloth.Save(Path.Combine(outDir, "people_cloth.png"));
+
+// Era sheet: each race's soldier and general through the four gear tiers, standing and striking.
+{
+    const int Scale = 5, Pad = 16, Gap = 6;
+    Rgba[] tints = [Rgba.Hex("5fd08a"), Rgba.Hex("e86aa8"), Rgba.Hex("6a8ee8"), Rgba.Hex("e8a04a")];
+    int cellW = PersonW * Scale + Gap, cellH = PersonH * Scale + Gap;
+    var sheet = new Canvas(Pad * 2 + tiers * 4 * cellW, Pad * 2 + races.Length * cellH);
+    sheet.Fill(Rgba.Hex("141c21"));
+    for (int r = 0; r < races.Length; r++)
+        for (int tier = 0; tier < tiers; tier++)
+        {
+            int k = 0;
+            foreach (var (role, frame) in new[] { ("soldier", 1), ("soldier", 5), ("general", 1), ("general", 4) })
+            {
+                var (body, cloth) = Bake.Composed(Characters.Compose(races[r], role, frame, tier), Designs.RacePalette(races[r]));
+                int x = Pad + (tier * 4 + k++) * cellW, y = Pad + r * cellH;
+                sheet.Blit(cloth, x, y, Scale, tints[r]);
+                sheet.Blit(body, x, y, Scale);
+            }
+        }
+    sheet.Save(Path.Combine(FindRoot(), "docs", "era_gear_preview.png"));
+}
 
 var (cartBody, cartCloth) = Bake.Toned(Designs.Cart, Designs.RacePalette("human"));
 cartBody.Save(Path.Combine(outDir, "cart.png"));
@@ -37,16 +67,42 @@ cartCloth.Save(Path.Combine(outDir, "cart_cloth.png"));
 // ---------------------------------------------------------------- buildings
 
 const int BuildW = BuildingArt.W, BuildH = BuildingArt.H;
-var buildBody = new Canvas(BuildW * 4, BuildH * races.Length);
+// Columns: hamlet, town, city, capital, then the same four as they look from the fifth era on.
+var buildBody = new Canvas(BuildW * 8, BuildH * races.Length);
 var buildCloth = new Canvas(buildBody.Width, buildBody.Height);
 for (int r = 0; r < races.Length; r++)
     for (int tier = 0; tier < 4; tier++)
     {
-        var (body, cloth) = BuildingArt.Paint(races[r], tier);
-        buildBody.Blit(body, tier * BuildW, r * BuildH);
-        buildCloth.Blit(cloth, tier * BuildW, r * BuildH);
+        foreach (bool late in new[] { false, true })
+        {
+            var (body, cloth) = BuildingArt.Paint(races[r], tier, late);
+            int col = tier + (late ? 4 : 0);
+            buildBody.Blit(body, col * BuildW, r * BuildH);
+            buildCloth.Blit(cloth, col * BuildW, r * BuildH);
+        }
     }
 buildBody.Save(Path.Combine(outDir, "buildings.png"));
+{
+    // Early and later-era cities side by side, enlarged and tinted.
+    const int Scale = 3, Pad = 16;
+    Rgba[] tints = [Rgba.Hex("5fd08a"), Rgba.Hex("e86aa8"), Rgba.Hex("6a8ee8"), Rgba.Hex("e8a04a")];
+    var sheet = new Canvas(Pad * 3 + buildBody.Width * Scale, Pad * 2 + buildBody.Height * Scale);
+    sheet.Fill(Rgba.Hex("141c21"));
+    for (int r = 0; r < races.Length; r++)
+    {
+        var rowB = new Canvas(buildBody.Width, BuildH);
+        var rowC = new Canvas(buildBody.Width, BuildH);
+        for (int y = 0; y < BuildH; y++)
+            for (int x = 0; x < buildBody.Width; x++)
+            {
+                rowB.Set(x, y, buildBody.Get(x, r * BuildH + y));
+                rowC.Set(x, y, buildCloth.Get(x, r * BuildH + y));
+            }
+        sheet.Blit(rowC, Pad, Pad + r * BuildH * Scale, Scale, tints[r]);
+        sheet.Blit(rowB, Pad, Pad + r * BuildH * Scale, Scale);
+    }
+    sheet.Save(Path.Combine(FindRoot(), "docs", "era_buildings_preview.png"));
+}
 buildCloth.Save(Path.Combine(outDir, "buildings_cloth.png"));
 
 // Small houses for the streets around cities: one row per race, one column per variant.
@@ -137,11 +193,11 @@ var manifest = new
     people = new
     {
         file = "people.png", cloth = "people_cloth.png", cell = new[] { PersonW, PersonH },
-        rows = races.SelectMany(r => roles.Select(role => $"{r}_{role}")),
+        rows = races.SelectMany(r => Enumerable.Range(0, tiers).SelectMany(t => roles.Select(role => $"{r}_tier{t}_{role}"))),
         columns = new[] { "walk0", "walk1", "walk2", "walk3", "windup", "strike" },
     },
     cart = new { file = "cart.png", cloth = "cart_cloth.png" },
-    buildings = new { file = "buildings.png", cloth = "buildings_cloth.png", cell = new[] { BuildW, BuildH }, rows = races, columns = new[] { "hamlet", "town", "city", "capital" } },
+    buildings = new { file = "buildings.png", cloth = "buildings_cloth.png", cell = new[] { BuildW, BuildH }, rows = races, columns = new[] { "hamlet", "town", "city", "capital", "hamlet_late", "town_late", "city_late", "capital_late" } },
     houses = new { file = "houses.png", cloth = "houses_cloth.png", cell = new[] { BuildingArt.HouseW, BuildingArt.HouseH }, rows = races, columns = Enumerable.Range(0, BuildingArt.HouseVariants).Select(v => $"variant{v}") },
     structures = new { file = "structures.png", cloth = "structures_cloth.png", cell = new[] { BuildingArt.StructW, BuildingArt.StructH }, rows = races, columns = BuildingArt.StructureKinds },
     walls = new { file = "walls.png", cloth = "walls_cloth.png", cell = new[] { BuildingArt.WallsW, BuildingArt.WallsH }, rows = races },
@@ -149,7 +205,7 @@ var manifest = new
 };
 File.WriteAllText(Path.Combine(outDir, "atlas.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
-Preview.Write(Path.Combine(FindRoot(), "docs", "art_preview.png"), peopleBody, peopleCloth, buildBody, buildCloth, houseBody, houseCloth, cartBody, cartCloth, icons,
+Preview.Write(Path.Combine(FindRoot(), "docs", "art_preview.png"), previewBody, previewCloth, buildBody, buildCloth, houseBody, houseCloth, cartBody, cartCloth, icons,
     PersonW, PersonH, BuildW, BuildH, Characters.Frames, races.Length, roles.Length);
 
 Console.WriteLine($"Wrote sheets to {outDir}");

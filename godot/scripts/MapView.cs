@@ -165,7 +165,7 @@ public partial class MapView : Node2D
     {
         var n = world.Nations[c.Nation];
         int tier = n.Capital == c.Id ? 3 : c.Pop < 90 ? 0 : c.Pop < 260 ? 1 : 2;
-        return Sprites.Building(n.Race, tier);
+        return Sprites.Building(n.Race, tier, Sprites.LateEra(n.Era));
     }
 
     /// <summary>Where a city's building sprite sits, standing on its tile.</summary>
@@ -344,7 +344,7 @@ public partial class MapView : Node2D
             var role = army != null && army.General >= 0 && army.Soldiers.Count > 0 && army.Soldiers[0] == sd ? Role.General : Role.Soldier;
             bool retreating = army?.State == ArmyState.Retreat;
             var col = Palette.Of(n);
-            Sprites.Draw(this, Sprites.Person(n.Race, role, frame), foot, q, retreating ? col.Darkened(0.35f) : col, retreating ? 0.85f : 1f, flip: sd.FacesLeft);
+            Sprites.Draw(this, Sprites.Person(n.Race, role, frame, Sprites.Tier(n.Era)), foot, q, retreating ? col.Darkened(0.35f) : col, retreating ? 0.85f : 1f, flip: sd.FacesLeft);
             // A thin health bar over a wounded soldier.
             if (sd.Hp < sd.MaxHp * 0.98f && s >= 10)
             {

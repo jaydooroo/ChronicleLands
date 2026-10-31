@@ -419,7 +419,7 @@ public partial class UnitLayer : Node2D
             {
                 if (!area.HasPoint(pos) || nation >= world.Nations.Count || !world.Nations[nation].Alive) continue;
                 var n = world.Nations[nation];
-                var person = Sprites.Person(n.Race, Role.Soldier);
+                var person = Sprites.Person(n.Race, Role.Soldier, 1, Sprites.Tier(n.Era));
                 float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
                 Sprites.Draw(this, person, pos + new Vector2(sway, 0), gq, Palette.Of(n), flip: pos.X > 0 && ((int)seed & 1) == 1);
             }
@@ -434,9 +434,9 @@ public partial class UnitLayer : Node2D
                 for (int k = size - 1; k >= 0; k--)
                 {
                     var at = pos + new Vector2((k % 3 - 1) * gap, (k / 3 - 0.5f) * gap * 0.75f);
-                    Sprites.Draw(this, Sprites.Person(n.Race, Role.Soldier, strike), at, gq, Palette.Of(n));
+                    Sprites.Draw(this, Sprites.Person(n.Race, Role.Soldier, strike, Sprites.Tier(n.Era)), at, gq, Palette.Of(n));
                 }
-                Sprites.Draw(this, Sprites.Person(n.Race, Role.General, 1), pos + new Vector2(-gap * 2.2f, -gap * 0.2f), gq, Palette.Of(n));
+                Sprites.Draw(this, Sprites.Person(n.Race, Role.General, 1, Sprites.Tier(n.Era)), pos + new Vector2(-gap * 2.2f, -gap * 0.2f), gq, Palette.Of(n));
             }
         }
 
@@ -479,7 +479,7 @@ public partial class UnitLayer : Node2D
                     {
                         int f = moving ? Sprites.WalkFrame(animTime, u.Id + k) : 1;
                         var at = p - dir * gap * k - new Vector2(0, bob) + (moving ? Vector2.Zero : new Vector2(0, k % 2 * gap * 0.3f));
-                        Sprites.Draw(this, Sprites.Person(world.Nations[u.Nation].Race, Role.Soldier, f), at, q, col, flip: left);
+                        Sprites.Draw(this, Sprites.Person(world.Nations[u.Nation].Race, Role.Soldier, f, Sprites.Tier(world.Nations[u.Nation].Era)), at, q, col, flip: left);
                     }
                     break;
                 }
