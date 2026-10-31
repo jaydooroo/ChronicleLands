@@ -69,6 +69,7 @@ Godot_v4.3-stable_mono_win64.exe --path godot -- --seed=42 --years=300 --speed=0
 
 ## 필요한 것
 
-- .NET 8 SDK
-- Godot 4.3 .NET 버전 (`tools/godot/` 아래에 풀어 두면 `play.ps1`이 찾는다. 이 폴더는 git에 포함하지 않는다)
+- .NET 8 SDK (`tools/dotnet/`에 두면 `play.ps1`이 가장 먼저 찾는다. 없으면 `%LOCALAPPDATA%\Microsoft\dotnet`, `Program Files\dotnet` 순)
+  - Claude 데스크톱 앱처럼 패키지 앱이 띄운 프로세스가 `AppData\Local`에 설치하면 다른 터미널에서는 보이지 않으니, 그럴 땐 `tools/dotnet`에 둔다.
+- Godot 4.3 .NET 버전 (`tools/godot/` 아래에 풀어 두면 `play.ps1`이 찾는다. `tools/`는 git에 포함하지 않는다)
   - https://github.com/godotengine/godot/releases/tag/4.3-stable 의 `Godot_v4.3-stable_mono_win64.zip`
