@@ -62,6 +62,61 @@ for (int r = 0; r < races.Length; r++)
 houseBody.Save(Path.Combine(outDir, "houses.png"));
 houseCloth.Save(Path.Combine(outDir, "houses_cloth.png"));
 
+// Strategic buildings: one row per race, one column per kind; and each race's wall front, one per row.
+var structBody = new Canvas(BuildingArt.StructW * BuildingArt.StructureKinds.Length, BuildingArt.StructH * races.Length);
+var structCloth = new Canvas(structBody.Width, structBody.Height);
+var wallBody = new Canvas(BuildingArt.WallsW, BuildingArt.WallsH * races.Length);
+var wallCloth = new Canvas(wallBody.Width, wallBody.Height);
+for (int r = 0; r < races.Length; r++)
+{
+    for (int k = 0; k < BuildingArt.StructureKinds.Length; k++)
+    {
+        var (body, cloth) = BuildingArt.PaintStructure(races[r], BuildingArt.StructureKinds[k]);
+        structBody.Blit(body, k * BuildingArt.StructW, r * BuildingArt.StructH);
+        structCloth.Blit(cloth, k * BuildingArt.StructW, r * BuildingArt.StructH);
+    }
+    var (wb, wc) = BuildingArt.PaintWalls(races[r]);
+    wallBody.Blit(wb, 0, r * BuildingArt.WallsH);
+    wallCloth.Blit(wc, 0, r * BuildingArt.WallsH);
+}
+structBody.Save(Path.Combine(outDir, "structures.png"));
+structCloth.Save(Path.Combine(outDir, "structures_cloth.png"));
+wallBody.Save(Path.Combine(outDir, "walls.png"));
+wallCloth.Save(Path.Combine(outDir, "walls_cloth.png"));
+
+// A separate contact sheet for the strategic buildings, enlarged and tinted.
+{
+    const int Scale = 4, Pad = 16;
+    Rgba[] tints = [Rgba.Hex("5fd08a"), Rgba.Hex("e86aa8"), Rgba.Hex("6a8ee8"), Rgba.Hex("e8a04a")];
+    var sheet = new Canvas(Pad * 2 + structBody.Width * Scale + Pad + wallBody.Width * Scale, Pad * 2 + structBody.Height * Scale);
+    sheet.Fill(Rgba.Hex("141c21"));
+    for (int r = 0; r < races.Length; r++)
+    {
+        var rowB = new Canvas(structBody.Width, BuildingArt.StructH);
+        var rowC = new Canvas(structBody.Width, BuildingArt.StructH);
+        for (int y = 0; y < BuildingArt.StructH; y++)
+            for (int x = 0; x < structBody.Width; x++)
+            {
+                rowB.Set(x, y, structBody.Get(x, r * BuildingArt.StructH + y));
+                rowC.Set(x, y, structCloth.Get(x, r * BuildingArt.StructH + y));
+            }
+        sheet.Blit(rowC, Pad, Pad + r * BuildingArt.StructH * Scale, Scale, tints[r]);
+        sheet.Blit(rowB, Pad, Pad + r * BuildingArt.StructH * Scale, Scale);
+        var wB = new Canvas(BuildingArt.WallsW, BuildingArt.WallsH);
+        var wC = new Canvas(BuildingArt.WallsW, BuildingArt.WallsH);
+        for (int y = 0; y < BuildingArt.WallsH; y++)
+            for (int x = 0; x < BuildingArt.WallsW; x++)
+            {
+                wB.Set(x, y, wallBody.Get(x, r * BuildingArt.WallsH + y));
+                wC.Set(x, y, wallCloth.Get(x, r * BuildingArt.WallsH + y));
+            }
+        int wx = Pad * 2 + structBody.Width * Scale, wy = Pad + r * BuildingArt.StructH * Scale + (BuildingArt.StructH - BuildingArt.WallsH) * Scale;
+        sheet.Blit(wC, wx, wy, Scale, tints[r]);
+        sheet.Blit(wB, wx, wy, Scale);
+    }
+    sheet.Save(Path.Combine(FindRoot(), "docs", "structures_preview.png"));
+}
+
 // ---------------------------------------------------------------- icons
 
 const int IconSize = 16;
@@ -88,6 +143,8 @@ var manifest = new
     cart = new { file = "cart.png", cloth = "cart_cloth.png" },
     buildings = new { file = "buildings.png", cloth = "buildings_cloth.png", cell = new[] { BuildW, BuildH }, rows = races, columns = new[] { "hamlet", "town", "city", "capital" } },
     houses = new { file = "houses.png", cloth = "houses_cloth.png", cell = new[] { BuildingArt.HouseW, BuildingArt.HouseH }, rows = races, columns = Enumerable.Range(0, BuildingArt.HouseVariants).Select(v => $"variant{v}") },
+    structures = new { file = "structures.png", cloth = "structures_cloth.png", cell = new[] { BuildingArt.StructW, BuildingArt.StructH }, rows = races, columns = BuildingArt.StructureKinds },
+    walls = new { file = "walls.png", cloth = "walls_cloth.png", cell = new[] { BuildingArt.WallsW, BuildingArt.WallsH }, rows = races },
     icons = new { file = "icons.png", cell = new[] { IconSize, IconSize }, columns = iconNames },
 };
 File.WriteAllText(Path.Combine(outDir, "atlas.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));

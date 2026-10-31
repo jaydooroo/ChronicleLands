@@ -526,10 +526,19 @@ public partial class Main : Node
         {
             var n = World.Nations[c.Nation];
             lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop * 50:N0} / {c.Cap * 50:N0}");
+            if (c.Structures.Count > 0)
+                lines.Add("건물: " + string.Join(", ", c.Structures.Select(st => Chronicle.Sim.World.StructureInfo(st.Kind).Name)));
             if (c.Garrison >= 0)
                 lines.Add($"수비대 {LabelLayer.Soldiers(c.Garrison)} / {LabelLayer.Soldiers(World.GarrisonCap(c))}" +
                           (World.Tick - c.SiegeTick <= 2 ? " · 포위됨: 수비대가 모두 쓰러지면 함락" : ""));
         }
+        foreach (var city in World.Cities)
+            foreach (var st in city.Structures)
+                if (st.Kind != Chronicle.Sim.Entities.StructureKind.Walls && st.X == tile.X && st.Y == tile.Y)
+                {
+                    var (name, effect) = Chronicle.Sim.World.StructureInfo(st.Kind);
+                    lines.Add($"{name} ({city.Name}, {st.Built}년) · {effect}");
+                }
         foreach (var a in World.Armies)
         {
             if (a.Dead || a.X != tile.X || a.Y != tile.Y) continue;

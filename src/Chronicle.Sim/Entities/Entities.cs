@@ -73,8 +73,18 @@ public sealed class Nation
     public string FallHow { get; set; } = "";
 }
 
+/// <summary>Buildings a city puts up beside its houses and fields.</summary>
+public enum StructureKind { Walls, Tower, Barracks, Forge, Library, Market, Mine }
+
+/// <summary>A building on a tile near its city (walls stand on the city's own tile).</summary>
+public sealed record Structure(StructureKind Kind, int X, int Y, int Built);
+
 public sealed class City
 {
+    /// <summary>Strategic buildings, in the order they were built.</summary>
+    public List<Structure> Structures { get; } = [];
+    public bool Has(StructureKind k) => Structures.Any(s => s.Kind == k);
+
     public int Id { get; init; }
     public int Nation { get; set; }
     public int X { get; init; }

@@ -18,14 +18,15 @@ public enum Role { Villager, Soldier, General }
 /// </summary>
 public static class Sprites
 {
-    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, IconSize = 16, Roles = 3;
+    const int PersonW = 14, PersonH = 15, BuildW = 40, BuildH = 36, HouseW = 14, HouseH = 14, StructW = 24, StructH = 24, WallsW = 44, WallsH = 12, IconSize = 16, Roles = 3;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
-    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, cart = null!, cartCloth = null!;
+    static Texture2D people = null!, peopleCloth = null!, buildings = null!, buildingsCloth = null!, houses = null!, housesCloth = null!, structures = null!, structuresCloth = null!, walls = null!, wallsCloth = null!, cart = null!, cartCloth = null!;
     static readonly Dictionary<Tool, Texture2D> icons = [];
     static readonly Dictionary<(int race, Role role, int frame), SpritePair> personCache = [];
     static readonly Dictionary<(int race, int tier), SpritePair> buildingCache = [];
     static readonly Dictionary<(int race, int variant), SpritePair> houseCache = [];
+    static readonly Dictionary<(int race, int kind), SpritePair> structureCache = [];
     static SpritePair cartSprite = null!;
 
     public static void Init()
@@ -37,6 +38,10 @@ public static class Sprites
         buildingsCloth = Load("buildings_cloth");
         houses = Load("houses");
         housesCloth = Load("houses_cloth");
+        structures = Load("structures");
+        structuresCloth = Load("structures_cloth");
+        walls = Load("walls");
+        wallsCloth = Load("walls_cloth");
         cart = Load("cart");
         cartCloth = Load("cart_cloth");
         cartSprite = new SpritePair(cart, cartCloth, new Rect2(0, 0, cart.GetWidth(), cart.GetHeight()));
@@ -100,6 +105,25 @@ public static class Sprites
         variant = Math.Clamp(variant, 0, 2);
         if (!houseCache.TryGetValue((race, variant), out var s))
             houseCache[(race, variant)] = s = new SpritePair(houses, housesCloth, new Rect2(variant * HouseW, race * HouseH, HouseW, HouseH));
+        return s;
+    }
+
+    /// <summary>A strategic building; the sheet's columns follow StructureKind from Tower on. Walls use <see cref="Walls"/>.</summary>
+    public static SpritePair Structure(int race, Chronicle.Sim.Entities.StructureKind kind)
+    {
+        race = Math.Clamp(race, 0, 3);
+        int col = Math.Clamp((int)kind - 1, 0, 5);
+        if (!structureCache.TryGetValue((race, col), out var s))
+            structureCache[(race, col)] = s = new SpritePair(structures, structuresCloth, new Rect2(col * StructW, race * StructH, StructW, StructH));
+        return s;
+    }
+
+    /// <summary>The front of a race's city walls.</summary>
+    public static SpritePair Walls(int race)
+    {
+        race = Math.Clamp(race, 0, 3);
+        if (!structureCache.TryGetValue((race, -1), out var s))
+            structureCache[(race, -1)] = s = new SpritePair(walls, wallsCloth, new Rect2(0, race * WallsH, WallsW, WallsH));
         return s;
     }
 

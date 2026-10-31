@@ -80,6 +80,10 @@ public partial class Hud : Control
         "• [b]전쟁 점수[/b]: 승리한 전투, 함락, 목표를 오래 쥐고 있는 것이 점수를 올리고, 시간은 방어 측 편입니다. 국가 정보 창에서 점수 막대를 볼 수 있습니다.\n" +
         "• [b]조약[/b]: 점수가 한쪽으로 기울면 조약으로 끝납니다. 공격 측 승리는 [b]목표 도시 할양과 10년 조공[/b], 방어 측 승리는 [b]점령지 반환과 5년 배상[/b], 오래 교착되면 [b]현상 유지[/b]. 이후 20년 휴전과 15년 평화가 이어지고, 군대는 초록 점선을 따라 귀환합니다.\n" +
         "• [b]지형[/b]: 인간은 평지, 실반은 숲, 바위족은 산, 엄니족은 초원과 사막에서 더 강합니다.\n\n" +
+        "[font_size=17][b]건물[/b][/font_size]\n" +
+        "도시는 자라면서 집과 밭 말고도 필요한 곳에 [b]전략 건물[/b]을 짓습니다. 적대적인 국경에는 성벽과 망루를 먼저, 수도에는 병영을, 광석이 있으면 광산을 짓습니다. " +
+        "[b]성벽[/b] 수비병이 훨씬 잘 버팀 · [b]망루[/b] 국경에 서서 수비대와 방어를 높임 · [b]병영[/b] 수비대와 여기서 꾸린 군대 +20% · [b]대장간[/b] 나라 전체 병사 공격력 +15% · " +
+        "[b]서고[/b] 연구 +30% · [b]시장[/b] 인구 한도 +12% · [b]광산[/b] 연구 +10%. 함락된 도시는 절반의 확률로 성벽을 잃습니다. 건물에 마우스를 올리면 효과가 보입니다.\n\n" +
         "[font_size=17][b]동맹[/b][/font_size]\n" +
         "공동의 적이 있는 우호국끼리 동맹을 맺습니다. 동맹국은 서로 싸우지 않고, 자원과 기술을 나누며, 공격받으면 함께 참전합니다. 지도에서 수도를 잇는 점선이 동맹입니다.\n\n" +
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
@@ -458,6 +462,9 @@ public partial class Hud : Control
         if (world.AllianceOf(n) is { } al)
             sb.AppendLine($"{Muted("동맹")} [color=#{Palette.Hex(AllianceColor(al))}]{Escape(al.Name)}[/color] ({al.Founded}년~) · {string.Join(", ", world.AlliesOf(n).Select(N))}");
         else sb.AppendLine($"{Muted("동맹")} 없음");
+        var built = n.Cities.SelectMany(c => c.Structures).GroupBy(st => st.Kind).OrderBy(g => g.Key)
+            .Select(g => $"{World.StructureInfo(g.Key).Name} {g.Count()}").ToList();
+        sb.AppendLine($"{Muted("건물")} {(built.Count > 0 ? string.Join(", ", built) : "없음")}");
         if (n.MobilizeTarget >= 0)
             sb.AppendLine($"[color=#e8c45a]{N(world.Nations[n.MobilizeTarget])} 국경에 군대 집결 중 ({n.MobilizeUntil}년 결정)[/color]");
         if (n.TributeTo >= 0 && n.TributeUntil > world.Year)

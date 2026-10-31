@@ -30,7 +30,7 @@ public sealed partial class World
         int musters = Math.Clamp(1 + x.NCity / 6, 1, 3);
         for (int k = 0; k < musters; k++)
         {
-            double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1);
+            double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1) * (border.Has(StructureKind.Barracks) ? 1.2 : 1);
             if (str < 6) break;
             border.Pop *= 0.92;
             Armies.Add(NewArmy(x, y.Id, border, str, ArmyState.Muster, -1));

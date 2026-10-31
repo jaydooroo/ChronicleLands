@@ -51,6 +51,8 @@ for (int run = 0; run < opts.Runs; run++)
         Console.WriteLine($"   treaties {roots.Count} ({string.Join(" ", buckets)}), avg length {roots.Average(r => r.End - r.Start):0.0}y, avg dead {roots.Average(r => r.Dead):N0}");
         foreach (var r in roots.TakeLast(3)) Console.WriteLine($"     {r.Name}: {r.How} · {r.Result} · {r.End - r.Start}y · {r.Dead:N0} dead");
     }
+    var built = w.Cities.SelectMany(c => c.Structures).GroupBy(s => s.Kind).OrderBy(g => g.Key).Select(g => $"{World.StructureInfo(g.Key).Name} {g.Count()}");
+    Console.WriteLine($"   buildings {string.Join(", ", built)}");
     Console.WriteLine($"   alliances {w.Alliances.Count} formed, {w.Alliances.Count(a => a.Active)} active, largest {(w.Alliances.Count > 0 ? w.Alliances.Max(a => a.PeakMembers) : 0)} members");
     Console.WriteLine($"   chapters {string.Join(" / ", w.Chapters().Select(c => $"{c.Title} {c.Start}-{c.End}"))}");
     Console.WriteLine($"   hash {w.StateHash():x16}  time {sw.ElapsedMilliseconds} ms");

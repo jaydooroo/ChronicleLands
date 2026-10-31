@@ -72,6 +72,7 @@ public sealed partial class World
                     f += (race.Key == "sylvan" && t == Terrain.Forest ? 1 : Fert(t)) * (0.5 + 0.5 * race.Pref[(int)t]);
             }
         double cap = f * 11 * (1 + n.Era * 0.35) + 12;
+        if (c.Has(StructureKind.Market)) cap *= 1.12;
         if (c.BlessUntil > Year) cap *= 1.6;
         if (c.FamineUntil > Year) cap *= 0.35;
         if (race.Key == "tusk" && Year - n.LastWar > 30) cap *= 0.85;
@@ -116,7 +117,7 @@ public sealed partial class World
             var need = race.Needs[n.Era + 1];
 
             double rp = 0;
-            foreach (var c in n.Cities) rp += Math.Pow(c.Pop, 0.8);
+            foreach (var c in n.Cities) rp += Math.Pow(c.Pop, 0.8) * (c.Has(StructureKind.Library) ? 1.3 : 1) * (c.Has(StructureKind.Mine) ? 1.1 : 1);
             rp *= 0.06 * Eff(n, Stat.Cur);
             if (race.Metal > 0 && (n.Era + 1 == 1 || n.Era + 1 == 2)) rp *= race.Metal;
             double diff = 0;

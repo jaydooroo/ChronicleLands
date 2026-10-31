@@ -73,6 +73,42 @@
       "variant2"
     ]
   },
+  "structures": {
+    "file": "structures.png",
+    "cloth": "structures_cloth.png",
+    "cell": [
+      24,
+      24
+    ],
+    "rows": [
+      "human",
+      "sylvan",
+      "stonekin",
+      "tusk"
+    ],
+    "columns": [
+      "tower",
+      "barracks",
+      "forge",
+      "library",
+      "market",
+      "mine"
+    ]
+  },
+  "walls": {
+    "file": "walls.png",
+    "cloth": "walls_cloth.png",
+    "cell": [
+      44,
+      12
+    ],
+    "rows": [
+      "human",
+      "sylvan",
+      "stonekin",
+      "tusk"
+    ]
+  },
   "icons": {
     "file": "icons.png",
     "cell": [

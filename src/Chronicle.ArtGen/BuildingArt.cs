@@ -227,6 +227,171 @@ public static class BuildingArt
         return p.Finish();
     }
 
+    // ---------------------------------------------------------------- strategic buildings
+
+    public const int StructW = 24, StructH = 24;
+    /// <summary>Columns of the structures sheet, matching StructureKind from Tower onwards (walls have their own strip).</summary>
+    public static readonly string[] StructureKinds = ["tower", "barracks", "forge", "library", "market", "mine"];
+
+    /// <summary>A race's building materials: walls, roofs, trim.</summary>
+    static (Mat wall, Mat roof, Mat trim) Materials(string race) => race switch
+    {
+        "sylvan" => (Planks, Leaves, Bark),
+        "stonekin" => (Granite, Rock, Gold),
+        "tusk" => (Hide, Hide, Timber),
+        _ => (Plaster, Cloth, Timber),
+    };
+
+    /// <summary>A strategic building in the race's style. Ground is row 22.</summary>
+    public static (Canvas body, Canvas cloth) PaintStructure(string race, string kind)
+    {
+        var p = new Painter(StructW, StructH);
+        var (wall, roof, trim) = Materials(race);
+        switch (kind)
+        {
+            case "tower":
+                if (race == "sylvan")
+                {
+                    p.Box(10, 8, 4, 15, Bark, 1);
+                    p.Blob(12, 4, 7, 4, Leaves);
+                    for (int x = 6; x <= 18; x++) { p.Dot(x, 9, Planks, x == 6 ? 0 : 1); p.Dot(x, 10, Planks, 3); }
+                    p.Banner(16, 10, 2, 4);
+                    p.Lantern(7, 11);
+                }
+                else if (race == "tusk")
+                {
+                    foreach (int x in new[] { 7, 16 }) p.Line(x, 22, x + (x < 12 ? 2 : -2), 10, Timber, x < 12 ? 1 : 2);
+                    p.Line(8, 16, 15, 16, Timber, 2);
+                    p.Box(6, 7, 12, 3, Planks, 1);
+                    p.Peak(12, 1, 7, 6, Hide, stripes: true);
+                    p.Blob(12, 12, 2, 2, Bone, StructH, false);
+                    p.Dot(11, 12, Dark, 3); p.Dot(13, 12, Dark, 3);
+                }
+                else
+                {
+                    var m = race == "stonekin" ? Granite : Stone;
+                    p.Masonry(8, 6, 8, 17, m);
+                    p.Crenels(8, 5, 8, m);
+                    p.Window(11, 10, 2, 3);
+                    if (race == "stonekin") for (int x = 8; x < 16; x++) p.Dot(x, 15, Gold, x % 2);
+                    p.Flag(12, 0, 5);
+                }
+                break;
+
+            case "barracks":
+                if (race == "tusk")
+                {
+                    p.Peak(12, 5, 10, 18, Cloth, stripes: true);
+                    p.Door(10, 17, 4, 6, Dark);
+                    foreach (int s in new[] { -1, 1 }) for (int k = 0; k < 7; k++) p.Dot(12 + s * (6 + k / 3), 22 - k, Bone, s < 0 ? 0 : 2);
+                }
+                else
+                {
+                    p.Box(2, 13, 20, 10, wall);
+                    for (int y = 13; y <= 22; y++) { p.Dot(2, y, trim, 1); p.Dot(21, y, trim, 2); }
+                    p.Roof(1, 8, 22, 5, roof == Leaves ? Leaves : Cloth);
+                    p.Door(10, 17, 4, 6, Dark);
+                    p.Window(5, 15, 2, 2); p.Window(17, 15, 2, 2);
+                }
+                // A rack of spears by the door.
+                for (int x = 0; x < 3; x++) p.Line(x * 2 + 1, 22, x * 2 + 1, 14, Timber, 2);
+                for (int x = 0; x < 3; x++) p.Dot(x * 2 + 1, 13, Granite, 0);
+                p.Flag(22, 4, 9, 2);
+                break;
+
+            case "forge":
+                p.Masonry(15, 4, 3, 10, race == "stonekin" ? Granite : Stone, 1);
+                p.Dot(16, 3, Glow, 0); p.Dot(15, 2, Glow, 1); p.Dot(17, 1, Glow, 2);
+                p.Box(4, 13, 14, 10, wall);
+                p.Roof(3, 9, 16, 4, roof == Cloth ? Cloth : roof);
+                p.Door(6, 17, 4, 6, Glow);
+                // The anvil outside, with sparks.
+                p.Box(19, 19, 4, 2, Granite, 1);
+                p.Box(20, 21, 2, 2, Rock, 1);
+                p.Dot(21, 17, Glow, 0); p.Dot(19, 16, Glow, 1); p.Dot(22, 15, Glow, 0);
+                break;
+
+            case "library":
+                if (race == "sylvan")
+                {
+                    p.Box(8, 8, 8, 15, Bark, 2);
+                    p.Blob(12, 6, 10, 6, Leaves);
+                    p.Door(10, 16, 4, 7, Glow);
+                    p.Lantern(5, 13); p.Lantern(19, 13); p.Lantern(12, 3);
+                }
+                else if (race == "tusk")
+                {
+                    p.Peak(12, 6, 8, 17, Hide, stripes: true);
+                    p.Door(11, 18, 3, 5, Glow);
+                    foreach (int x in new[] { 2, 20 }) { p.Box(x, 10, 2, 13, Timber, 1); p.Blob(x + 1, 9, 2, 2, Bone, StructH, false); }
+                    for (int y = 10; y < 16; y++) p.Dot(12, y, Cloth, y % 2);
+                }
+                else
+                {
+                    var m = race == "stonekin" ? Granite : Stone;
+                    p.Masonry(3, 11, 18, 12, m);
+                    p.Peak(12, 3, 10, 8, race == "stonekin" ? Gold : Cloth);
+                    for (int x = 5; x < 20; x += 4) p.Window(x, 14, 2, 3);
+                    p.Door(10, 18, 4, 5, Dark);
+                }
+                break;
+
+            case "market":
+                foreach (int x0 in new[] { 1, 13 })
+                {
+                    p.Box(x0 + 1, 17, 9, 6, Planks, 1);
+                    for (int x = x0; x < x0 + 11; x++)
+                        for (int y = 11; y < 15; y++) p.Dot(x, y, Cloth, (x / 2 % 2 == 0 ? 0 : 2) + (y == 14 ? 1 : 0));
+                    p.Line(x0, 15, x0, 22, Timber, 2); p.Line(x0 + 10, 15, x0 + 10, 22, Timber, 2);
+                    for (int k = 0; k < 3; k++) p.Dot(x0 + 3 + k * 2, 16, k == 1 ? Gold : Leaves, 0);
+                }
+                p.Box(10, 19, 3, 4, Planks, 1); // a crate between the stalls
+                break;
+
+            default: // mine
+                p.Blob(12, 22, 11, 11, race == "sylvan" ? Leaves : Rock, 22);
+                p.Masonry(8, 14, 8, 9, Granite, 1);
+                p.Door(10, 16, 4, 7, Dark);
+                p.Line(9, 15, 9, 22, Timber, 1); p.Line(14, 15, 14, 22, Timber, 2); p.Line(9, 14, 14, 14, Timber, 1);
+                p.Box(17, 19, 5, 3, Planks, 1); // the ore cart
+                p.Dot(18, 18, Gold, 0); p.Dot(20, 18, Gold, 1);
+                p.Dot(18, 22, Dark, 3); p.Dot(21, 22, Dark, 3);
+                p.Lantern(15, 14);
+                break;
+        }
+        return p.Finish();
+    }
+
+    public const int WallsW = 44, WallsH = 12;
+
+    /// <summary>The front of a city's walls, drawn across the foot of its buildings. Ground is row 10.</summary>
+    public static (Canvas body, Canvas cloth) PaintWalls(string race)
+    {
+        var p = new Painter(WallsW, WallsH);
+        switch (race)
+        {
+            case "sylvan":
+                for (int x = 2; x < 42; x += 5) p.Blob(x + 2, 7, 3, 3, Leaves, 10);
+                for (int x = 1; x < 43; x += 5) p.Box(x, 4, 2, 7, Bark, 1);
+                p.Door(19, 5, 6, 6, Planks);
+                break;
+            case "tusk":
+                p.Palisade(1, 41, 10, 7);
+                for (int x = 5; x < 40; x += 9) p.Dot(x, 2, Bone, 0);
+                p.Door(19, 5, 6, 6, Dark);
+                break;
+            default:
+                var m = race == "stonekin" ? Granite : Stone;
+                p.Masonry(1, 4, 42, 7, m, 1);
+                p.Crenels(1, 3, 42, m);
+                if (race == "stonekin") for (int x = 1; x < 43; x++) p.Dot(x, 7, Gold, x % 2);
+                p.Door(19, 5, 6, 6, Dark);
+                p.Banner(15, 4, 2, 3); p.Banner(27, 4, 2, 3);
+                break;
+        }
+        return p.Finish();
+    }
+
     public const int HouseW = 14, HouseH = 14, HouseVariants = 3;
 
     /// <summary>A small house for the streets around a city, in the same style and pixel size as the city buildings. Ground is row 12.</summary>

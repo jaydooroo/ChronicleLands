@@ -233,6 +233,8 @@ public partial class MapView : Node2D
             var rect = CityRect(c, zoom);
             bool settling = Units.Settling.Contains(c.Id);
             Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n), settling ? 0.45f : 1f);
+            if (c.Has(StructureKind.Walls))
+                Sprites.Draw(this, Sprites.Walls(n.Race), new Vector2(rect.GetCenter().X, rect.End.Y + BuildingPixel(zoom) * 2), BuildingPixel(zoom), Palette.Of(n));
             if (siegeAt.TryGetValue(c.Id, out double st) && now - st < 1.5)
             {
                 float z = rect.Size.X / 2;
@@ -288,6 +290,16 @@ public partial class MapView : Node2D
             if (!view.HasPoint(foot)) continue;
             Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]));
         }
+        // Strategic buildings (walls are drawn with their city).
+        foreach (var c in world.Cities)
+            foreach (var st in c.Structures)
+            {
+                if (st.Kind == StructureKind.Walls) continue;
+                var foot = new Vector2((st.X + 0.5f) * TS, (st.Y + 0.85f) * TS);
+                if (!view.HasPoint(foot)) continue;
+                var n = world.Nations[c.Nation];
+                Sprites.Draw(this, Sprites.Structure(n.Race, st.Kind), foot, q, Palette.Of(n));
+            }
     }
 
     void DrawArmies(double now, float s, float px)

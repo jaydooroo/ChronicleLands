@@ -215,7 +215,11 @@ public sealed class GroundArt
         Array.Clear(Decor);
         Array.Clear(used);
         Houses.Clear();
-        foreach (var c in w.Cities) used[World.Idx(c.X, c.Y)] = 1;
+        foreach (var c in w.Cities)
+        {
+            used[World.Idx(c.X, c.Y)] = 1;
+            foreach (var s in c.Structures) used[World.Idx(s.X, s.Y)] = 1; // keep houses and fields off the buildings
+        }
 
         foreach (var c in w.Cities)
         {

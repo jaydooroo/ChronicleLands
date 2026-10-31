@@ -33,11 +33,11 @@ public sealed partial class World
             Str = str, InitialStr = str, Path = [Idx(src.X, src.Y)], Target = -1, Home = src.Id, State = state, General = general,
         };
         int count = Math.Clamp((int)Math.Round(str / SoldierStr), 1, MaxArmySoldiers);
-        float hp = (float)(str / count);
+        float hp = (float)(str / count), atk = hp * AtkShare * Forged(n);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = FormationOffset(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = n.Id, Army = a.Id, Slot = k, X = a.Fx + ox, Y = a.Fy + oy, MaxHp = hp, Hp = hp, Atk = hp * AtkShare };
+            var s = new Soldier { Id = nextSoldierId++, Nation = n.Id, Army = a.Id, Slot = k, X = a.Fx + ox, Y = a.Fy + oy, MaxHp = hp, Hp = hp, Atk = atk };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             a.Soldiers.Add(s);
@@ -45,6 +45,9 @@ public sealed partial class World
         }
         return a;
     }
+
+    /// <summary>Soldiers of a nation with a forge strike harder.</summary>
+    float Forged(Nation n) => NationHas(n, StructureKind.Forge) ? 1.15f : 1f;
 
     /// <summary>Rows of six behind and around the standard.</summary>
     static (float, float) FormationOffset(int slot, int count)
@@ -62,11 +65,11 @@ public sealed partial class World
         garrisons[c.Id] = list;
         if (c.Garrison < 0.5) return;
         int count = Math.Clamp((int)Math.Round(c.Garrison / SoldierStr), 1, MaxGarrisonSoldiers);
-        float hp = (float)(c.Garrison / count);
+        float hp = (float)(c.Garrison / count), atk = hp * AtkShare * Forged(Nations[c.Nation]);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = WallSpot(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = c.Nation, City = c.Id, Slot = k, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = hp * AtkShare };
+            var s = new Soldier { Id = nextSoldierId++, Nation = c.Nation, City = c.Id, Slot = k, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             list.Add(s);

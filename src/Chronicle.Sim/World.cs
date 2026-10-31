@@ -120,6 +120,7 @@ public sealed partial class World
     {
         ComputeStats();
         GrowCities();
+        Construct();
         Research();
         RaceMechanics();
         Expand();
@@ -377,7 +378,7 @@ public sealed partial class World
         Mix((ulong)Year); Mix((ulong)Tick);
         foreach (short o in Owner) Mix((ulong)(o + 1));
         foreach (byte t in Terr) Mix(t);
-        foreach (var c in Cities) { Mix((ulong)c.Id); Mix((ulong)c.Nation); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Pop)); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Garrison)); }
+        foreach (var c in Cities) { Mix((ulong)c.Id); Mix((ulong)c.Nation); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Pop)); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Garrison)); Mix((ulong)c.Structures.Count); }
         foreach (var n in Nations) { Mix(n.Alive ? 1UL : 0UL); Mix((ulong)n.Era); Mix((ulong)(n.AllianceId + 1)); Mix((ulong)BitConverter.DoubleToInt64Bits(n.Rp)); }
         foreach (var a in Armies) { Mix((ulong)a.Id); Mix((ulong)Idx(a.X, a.Y)); Mix((ulong)BitConverter.DoubleToInt64Bits(a.Str)); }
         foreach (var s in Soldiers) { Mix((ulong)s.Id); Mix((ulong)BitConverter.SingleToInt32Bits(s.X)); Mix((ulong)BitConverter.SingleToInt32Bits(s.Hp)); }
