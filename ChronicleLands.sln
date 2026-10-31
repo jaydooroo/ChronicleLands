@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chronicle.Sim.Tests", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chronicle.Headless", "src\Chronicle.Headless\Chronicle.Headless.csproj", "{4337E2A7-B8D5-4FDA-84F9-37FDA4B56DCE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chronicle.ArtGen", "src\Chronicle.ArtGen\Chronicle.ArtGen.csproj", "{273C849D-02D4-484F-BF57-18E028170B8F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,10 +34,15 @@ Global
 		{4337E2A7-B8D5-4FDA-84F9-37FDA4B56DCE}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4337E2A7-B8D5-4FDA-84F9-37FDA4B56DCE}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4337E2A7-B8D5-4FDA-84F9-37FDA4B56DCE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{273C849D-02D4-484F-BF57-18E028170B8F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{273C849D-02D4-484F-BF57-18E028170B8F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{273C849D-02D4-484F-BF57-18E028170B8F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{273C849D-02D4-484F-BF57-18E028170B8F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{CEB7C464-0783-408B-B9B0-09D673F5B50F} = {33687B1B-F28D-45CB-A7F1-99F9608502F2}
 		{83063C98-DC3D-46B9-87AB-340E7565C432} = {33687B1B-F28D-45CB-A7F1-99F9608502F2}
 		{4337E2A7-B8D5-4FDA-84F9-37FDA4B56DCE} = {33687B1B-F28D-45CB-A7F1-99F9608502F2}
+		{273C849D-02D4-484F-BF57-18E028170B8F} = {33687B1B-F28D-45CB-A7F1-99F9608502F2}
 	EndGlobalSection
 EndGlobal

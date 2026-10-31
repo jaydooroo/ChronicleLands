@@ -159,7 +159,7 @@ public partial class MapView : Node2D
     public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.16f, 1.1f, 5f) / zoom;
 
     /// <summary>World units per person sprite pixel.</summary>
-    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.075f, 0.8f, 3f) / zoom;
+    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.045f, 0.75f, 1.8f) / zoom;
 
     SpritePair Building(Chronicle.Sim.Entities.City c)
     {
@@ -297,9 +297,8 @@ public partial class MapView : Node2D
             }
 
             int soldiers = Mathf.Clamp((int)Math.Round(Math.Sqrt(a.Str) / 2), 3, 16);
-            var person = Sprites.Villager(n.Race);
             float q = PersonPixel(1f / px);
-            float gap = Math.Max(0.3f * TS, person.Width * q * 1.05f) / TS;
+            float gap = Math.Max(0.3f * TS, Sprites.Villager(n.Race).Width * q * 1.05f) / TS;
             bool guns = n.Era >= 4 && world.RaceOf(n).Key == "human";
             var bodyColor = a.State == ArmyState.Retreat ? col.Darkened(0.35f) : col;
             for (int k = soldiers - 1; k >= 0; k--)
@@ -307,8 +306,11 @@ public partial class MapView : Node2D
                 int row = k / 4;
                 float colOff = k % 4 - 1.5f;
                 var sp = (pos - dir * (row * gap * 1.2f + 0.35f) + perp * colOff * gap) * TS;
-                float bob = Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 1.2f;
+                float bob = Math.Abs(Mathf.Sin((float)(now * (goingHome ? 7 : 11) + k + a.Id))) * q * 0.6f;
                 var foot = sp - new Vector2(0, bob);
+                // The front soldier is the general when the army has one; everyone steps on alternate frames.
+                var role = k == 0 && a.General >= 0 ? Role.General : Role.Soldier;
+                var person = Sprites.Person(n.Race, role, (int)(now * 6) + k);
                 Sprites.Draw(this, person, foot, q, bodyColor, a.State == ArmyState.Retreat ? 0.8f : 1f);
                 if (a.State == ArmyState.Retreat) continue; // a broken army trails its weapons
                 float top = foot.Y - person.Height * q;

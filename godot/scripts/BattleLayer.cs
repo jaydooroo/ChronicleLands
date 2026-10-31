@@ -130,7 +130,7 @@ public partial class BattleLayer : Node2D
 
             foreach (var f in s.Fighters)
             {
-                var person = Sprites.Villager(f.Race);
+                var person = Sprites.Person(f.Race, Role.Soldier, (int)(t * 8 + f.Seed));
                 // Spacing follows the sprite size at the current zoom so figures never pile into one blob.
                 float width = person.Width * q;
                 float spread = Math.Max(0.32f * MapView.TS, width * 1.15f);

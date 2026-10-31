@@ -34,6 +34,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "C# build failed (see errors above)." }
 } finally { Pop-Location }
 
+# Re-import the sprite sheets when any PNG under godot/art is newer than the last import.
+$stamp = Join-Path $root 'godot\.godot\art.stamp'
+$newestArt = Get-ChildItem (Join-Path $root 'godot\art') -Filter *.png | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($newestArt -and (-not (Test-Path $stamp) -or (Get-Item $stamp).LastWriteTime -lt $newestArt.LastWriteTime)) {
+    Write-Host "Importing art..."
+    $console = $godot.FullName -replace '\.exe$', '_console.exe'
+    & $console --headless --path (Join-Path $root 'godot') --import | Out-Null
+    New-Item -ItemType File -Force $stamp | Out-Null
+}
+
 $godotArgs = @('--path', "`"$(Join-Path $root 'godot')`"")
 if ($Editor) { $godotArgs += '--editor' }
 elseif ($Seed -ne 0) { $godotArgs += @('--', "--seed=$Seed") }

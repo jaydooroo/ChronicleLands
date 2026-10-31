@@ -1,0 +1,73 @@
+{
+  "note": "Grid layout of each sheet. Repaint the PNGs keeping these cell sizes and orders; cloth sheets are greyscale and get tinted with the nation colour in game.",
+  "people": {
+    "file": "people.png",
+    "cloth": "people_cloth.png",
+    "cell": [
+      9,
+      11
+    ],
+    "rows": [
+      "human",
+      "sylvan",
+      "stonekin",
+      "tusk"
+    ],
+    "columns": [
+      "villager_walk0",
+      "villager_walk1",
+      "soldier_walk0",
+      "soldier_walk1",
+      "general_walk0",
+      "general_walk1"
+    ]
+  },
+  "cart": {
+    "file": "cart.png",
+    "cloth": "cart_cloth.png"
+  },
+  "buildings": {
+    "file": "buildings.png",
+    "cloth": "buildings_cloth.png",
+    "cell": [
+      13,
+      13
+    ],
+    "rows": [
+      "human",
+      "sylvan",
+      "stonekin",
+      "tusk"
+    ],
+    "columns": [
+      "hamlet",
+      "town",
+      "city",
+      "capital"
+    ]
+  },
+  "icons": {
+    "file": "icons.png",
+    "cell": [
+      16,
+      16
+    ],
+    "columns": [
+      "Inspect",
+      "Bless",
+      "Famine",
+      "Plague",
+      "Inspire",
+      "Discord",
+      "Peace",
+      "War",
+      "Truce",
+      "Ally",
+      "BreakAlliance",
+      "NewTribe",
+      "RaiseLand",
+      "LowerLand",
+      "PlantForest"
+    ]
+  }
+}

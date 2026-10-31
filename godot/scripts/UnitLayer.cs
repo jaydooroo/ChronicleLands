@@ -302,7 +302,7 @@ public partial class UnitLayer : Node2D
             {
                 if (!area.HasPoint(pos) || nation >= world.Nations.Count || !world.Nations[nation].Alive) continue;
                 var n = world.Nations[nation];
-                var person = Sprites.Villager(n.Race);
+                var person = Sprites.Person(n.Race, Role.Soldier);
                 float sway = Mathf.Sin((float)(animTime * 1.3 + seed)) * gq * 0.4f;
                 var foot = pos + new Vector2(sway, 0);
                 Sprites.Draw(this, person, foot, gq, Palette.Of(n));
@@ -326,7 +326,7 @@ public partial class UnitLayer : Node2D
                 continue;
             }
             float q = MapView.PersonPixel(zoom);
-            var person = Sprites.Villager(world.Nations[u.Nation].Race);
+            var person = Sprites.Person(world.Nations[u.Nation].Race, Role.Villager, moving ? (int)(animTime * 6) + u.Id : 0);
             switch (u.Kind)
             {
                 case Kind.Farmer:
