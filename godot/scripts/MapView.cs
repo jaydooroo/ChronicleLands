@@ -169,6 +169,7 @@ public partial class MapView : Node2D
                 float fx = (k - (flames - 1) / 2f) * TS * 0.22f + Mathf.Sin(k * 1.7f) * TS * 0.1f;
                 float flick = Mathf.Sin((float)(now * 13 + k * 2.3f)) * 0.5f + 0.5f;
                 float h = TS * (0.35f + 0.35f * flick) * strength, w = TS * 0.13f;
+                if (h < 2 * px) continue; // a flat triangle cannot be drawn
                 var bottom = pos + new Vector2(fx, TS * 0.35f);
                 DrawColoredPolygon([bottom + new Vector2(-w, 0), bottom + new Vector2(w, 0), bottom + new Vector2(w * 0.2f, -h)], new Color(0.95f, 0.45f, 0.15f, 0.85f * strength));
                 DrawColoredPolygon([bottom + new Vector2(-w * 0.55f, 0), bottom + new Vector2(w * 0.55f, 0), bottom + new Vector2(0, -h * 0.65f)], new Color(1f, 0.85f, 0.35f, 0.9f * strength));
