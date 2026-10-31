@@ -24,10 +24,14 @@ public partial class MapView : Node2D
     public float Frac { get; set; } = 1;
 
     World world = null!;
-    Sprite2D terrainSprite = null!, territorySprite = null!;
-    Image terrainImage = null!, paletteImage = null!;
-    ImageTexture terrainTexture = null!, ownerTexture = null!, paletteTexture = null!;
-    ShaderMaterial territoryMaterial = null!;
+    GroundArt art = null!;
+    Sprite2D terrainSprite = null!, territorySprite = null!, decorSprite = null!;
+    Image paletteImage = null!;
+    ImageTexture groundTexture = null!, waterTexture = null!, decorTexture = null!, ownerTexture = null!, paletteTexture = null!;
+    ShaderMaterial territoryMaterial = null!, groundMaterial = null!;
+
+    /// <summary>Tile under the cursor while a terrain brush is selected; drawn as a ring of the brush size.</summary>
+    public Vector2I? BrushAt { get; set; }
     readonly byte[] ownerBytes = new byte[World.N * 4];
     int paletteCount;
     int selected = -1;
@@ -44,15 +48,31 @@ public partial class MapView : Node2D
     public override void _Ready()
     {
         // A node's own _Draw renders under its children, so the map textures are pushed behind it.
-        terrainSprite = new Sprite2D { Centered = false, Scale = new Vector2(TS, TS), TextureFilter = TextureFilterEnum.Nearest, ShowBehindParent = true };
+        // Layers bottom to top: painted ground, nation tint and borders, then towns, fields and roads.
+        float artScale = TS / GroundArt.P;
+        groundMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ground.gdshader") };
+        terrainSprite = new Sprite2D
+        {
+            Centered = false, Scale = new Vector2(artScale, artScale), TextureFilter = TextureFilterEnum.Nearest,
+            ShowBehindParent = true, Material = groundMaterial,
+        };
         territoryMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/territory.gdshader") };
         territorySprite = new Sprite2D
         {
             Centered = false, Scale = new Vector2(TS, TS), TextureFilter = TextureFilterEnum.Nearest, Material = territoryMaterial,
             ShowBehindParent = true,
         };
+        decorSprite = new Sprite2D { Centered = false, Scale = new Vector2(artScale, artScale), TextureFilter = TextureFilterEnum.Nearest, ShowBehindParent = true };
         AddChild(terrainSprite);
         AddChild(territorySprite);
+        AddChild(decorSprite);
+    }
+
+    /// <summary>Repaints houses, fields and roads from the cities' current sizes.</summary>
+    public void RefreshDecor()
+    {
+        art.PaintDecor();
+        decorTexture.Update(Image.CreateFromData(GroundArt.GW, GroundArt.GH, false, Image.Format.Rgba8, art.Decor));
     }
 
     public void Bind(World w)
@@ -63,17 +83,16 @@ public partial class MapView : Node2D
         rings.Clear();
         paletteCount = 0;
 
-        var rgb = new byte[World.N * 3];
-        for (int i = 0; i < World.N; i++)
-        {
-            var c = Palette.Terrain(w, i);
-            rgb[i * 3] = (byte)(c.R * 255);
-            rgb[i * 3 + 1] = (byte)(c.G * 255);
-            rgb[i * 3 + 2] = (byte)(c.B * 255);
-        }
-        terrainImage = Image.CreateFromData(World.W, World.H, false, Image.Format.Rgb8, rgb);
-        terrainTexture = ImageTexture.CreateFromImage(terrainImage);
-        terrainSprite.Texture = terrainTexture;
+        art = new GroundArt(w);
+        art.PaintAll();
+        art.PaintDecor();
+        groundTexture = ImageTexture.CreateFromImage(Image.CreateFromData(GroundArt.GW, GroundArt.GH, false, Image.Format.Rgb8, art.Ground));
+        waterTexture = ImageTexture.CreateFromImage(Image.CreateFromData(World.W, World.H, false, Image.Format.R8, art.WaterMask));
+        decorTexture = ImageTexture.CreateFromImage(Image.CreateFromData(GroundArt.GW, GroundArt.GH, false, Image.Format.Rgba8, art.Decor));
+        terrainSprite.Texture = groundTexture;
+        decorSprite.Texture = decorTexture;
+        groundMaterial.SetShaderParameter("water_mask", waterTexture);
+        groundMaterial.SetShaderParameter("grid_size", new Vector2(World.W, World.H));
 
         paletteImage = Image.CreateFromData(PaletteSize, 1, false, Image.Format.Rgba8, new byte[PaletteSize * 4]);
         paletteTexture = ImageTexture.CreateFromImage(paletteImage);
@@ -90,8 +109,9 @@ public partial class MapView : Node2D
 
     public void ApplyTerrainChanges(List<int> changed)
     {
-        foreach (int i in changed) terrainImage.SetPixel(i % World.W, i / World.W, Palette.Terrain(world, i));
-        terrainTexture.Update(terrainImage);
+        art.Repaint(changed);
+        groundTexture.Update(Image.CreateFromData(GroundArt.GW, GroundArt.GH, false, Image.Format.Rgb8, art.Ground));
+        waterTexture.Update(Image.CreateFromData(World.W, World.H, false, Image.Format.R8, art.WaterMask));
     }
 
     /// <summary>Re-encodes ownership and war fronts into the owner texture and adds colours for new nations.</summary>
@@ -179,6 +199,7 @@ public partial class MapView : Node2D
         double now = Time.GetTicksMsec() / 1000.0;
         float zoom = Cam.Zoom.X, px = 1f / zoom;
         float s = TS * zoom; // screen pixels per tile
+        territoryMaterial.SetShaderParameter("fill_alpha", s >= 22 ? 0.12f : s >= 12 ? 0.2f : 0.31f);
 
         if (s >= 7)
         {
@@ -241,6 +262,8 @@ public partial class MapView : Node2D
 
         if (Hover is { } h)
             DrawRect(new Rect2(h.X * TS, h.Y * TS, TS, TS), new Color(1, 1, 1, 0.7f), false, px);
+        if (BrushAt is { } b)
+            DrawArc(TileCenter(b.X, b.Y), (World.BrushRadius + 0.6f) * TS, 0, Mathf.Tau, 40, new Color(1, 1, 1, 0.8f), 1.5f * px);
     }
 
     void DrawArmies(double now, float s, float px)

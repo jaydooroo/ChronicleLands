@@ -4,7 +4,7 @@ using Chronicle.Sim.Entities;
 
 namespace Chronicle.Sim;
 
-public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe, War, Truce, Ally, BreakAlliance }
+public enum GodPower { Bless, Famine, Plague, Inspire, Discord, Peace, NewTribe, War, Truce, Ally, BreakAlliance, RaiseLand, LowerLand, PlantForest }
 
 /// <summary>
 /// A player intervention, stamped with the tick it happened after. A seed plus these replays a world exactly.
@@ -28,6 +28,57 @@ public sealed partial class World
     /// <summary>True for powers that need a second nation picked.</summary>
     public static bool NeedsTwoNations(GodPower p) => p is GodPower.War or GodPower.Truce or GodPower.Ally;
 
+    /// <summary>True for terrain brushes, which paint a small disc and can be dragged.</summary>
+    public static bool IsBrush(GodPower p) => p is GodPower.RaiseLand or GodPower.LowerLand or GodPower.PlantForest;
+
+    public const int BrushRadius = 2;
+
+    static Terrain? Reshape(GodPower p, Terrain t) => p switch
+    {
+        GodPower.RaiseLand => t switch
+        {
+            Terrain.Deep => Terrain.Shallow,
+            Terrain.Shallow => Terrain.Sand,
+            Terrain.Sand => Terrain.Grass,
+            Terrain.Grass or Terrain.Forest or Terrain.Desert or Terrain.Tundra => Terrain.Hills,
+            Terrain.Hills => Terrain.Mountain,
+            _ => null,
+        },
+        GodPower.LowerLand => t switch
+        {
+            Terrain.Snow => Terrain.Mountain,
+            Terrain.Mountain => Terrain.Hills,
+            Terrain.Hills => Terrain.Grass,
+            Terrain.Grass or Terrain.Forest or Terrain.Desert or Terrain.Tundra => Terrain.Sand,
+            Terrain.Sand => Terrain.Shallow,
+            Terrain.Shallow => Terrain.Deep,
+            _ => null,
+        },
+        _ => t is Terrain.Grass or Terrain.Sand or Terrain.Desert or Terrain.Tundra ? Terrain.Forest : null,
+    };
+
+    /// <summary>Reshapes a disc of tiles one step. Cities are left alone; land that sinks under water loses its owner.</summary>
+    GodResult Terraform(GodPower power, int x, int y)
+    {
+        int changed = 0, r = BrushRadius;
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+            {
+                int X = x + dx, Y = y + dy;
+                if (!InBounds(X, Y) || dx * dx + dy * dy > r * r + 1) continue;
+                int i = Idx(X, Y);
+                if (CityAt[i] >= 0 || Reshape(power, (Terrain)Terr[i]) is not { } next) continue;
+                SetTerrain(i, next);
+                if (next <= Terrain.Shallow)
+                {
+                    Res[i] = 0;
+                    if (Owner[i] >= 0) { Owner[i] = -1; TerritoryDirty = true; }
+                }
+                changed++;
+            }
+        return changed > 0 ? new(true, "") : new(false, "더 바꿀 수 있는 땅이 없습니다.");
+    }
+
     internal GodResult Execute(GodPower power, int x, int y, int race, int x2, int y2)
     {
         int i = Idx(x, y);
@@ -39,6 +90,7 @@ public sealed partial class World
             if (owner == null || second == null) return new(false, "두 국가의 영토를 차례로 클릭하세요.");
             if (owner == second) return new(false, "서로 다른 두 국가를 고르세요.");
         }
+        if (IsBrush(power)) return Terraform(power, x, y);
         List<City> Within(int cx, int cy, int r) => Cities.Where(c => (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy) <= r * r).ToList();
 
         switch (power)

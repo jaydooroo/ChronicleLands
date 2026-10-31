@@ -211,6 +211,29 @@ public class AllianceTests
     }
 
     [Fact]
+    public void TerrainBrushesReshapeLandAndReplayExactly()
+    {
+        var w = new World(Data, 12);
+        w.AdvanceYears(40);
+        int sea = Enumerable.Range(0, World.N).First(i => w.Terr[i] == (byte)Terrain.Deep && i % World.W > 5 && i / World.W > 5);
+        int sx = sea % World.W, sy = sea / World.W;
+        Assert.True(w.Apply(GodPower.RaiseLand, sx, sy).Ok);
+        Assert.Equal((byte)Terrain.Shallow, w.Terr[sea]);
+        Assert.True(w.Apply(GodPower.RaiseLand, sx, sy).Ok);
+        Assert.Equal((byte)Terrain.Sand, w.Terr[sea]);
+
+        var city = w.Cities[0];
+        Assert.True(w.Apply(GodPower.LowerLand, city.X + 1, city.Y).Ok);
+        Assert.Equal(city.Id, w.CityAt[World.Idx(city.X, city.Y)]);
+        for (int i = 0; i < World.N; i++)
+            if (w.Terr[i] <= (byte)Terrain.Shallow) Assert.Equal(-1, w.Owner[i]);
+
+        w.AdvanceYears(60);
+        var replayed = World.Replay(Data, 12, w.CommandLog, w.Tick);
+        Assert.Equal(w.StateHash(), replayed.StateHash());
+    }
+
+    [Fact]
     public void TwoNationPowersNeedTwoDifferentNations()
     {
         var w = new World(Data, 3);

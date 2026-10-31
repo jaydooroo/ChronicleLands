@@ -1,0 +1,166 @@
+using Chronicle.Sim;
+using Chronicle.Sim.Chronicle;
+using Godot;
+
+namespace ChronicleLands;
+
+/// <summary>
+/// Short staged fights for battle cues (two lines close, clash, the losers fall) and arrows arcing onto besieged cities.
+/// Runs on real time so a skirmish plays out the same at any game speed.
+/// </summary>
+public partial class BattleLayer : Node2D
+{
+    sealed class Fighter
+    {
+        public int Nation, Race;
+        public Vector2 From, To;
+        public bool Loser;
+        public float FallAt;
+        public float Seed;
+    }
+
+    sealed class Skirmish
+    {
+        public List<Fighter> Fighters = [];
+        public Vector2 Center;
+        public double Start;
+    }
+
+    sealed record Arrow(Vector2 From, Vector2 To, double Start, float Flight);
+
+    const int MaxSkirmishes = 30;
+    public Camera2D Cam { get; set; } = null!;
+    public World World { get; set; } = null!;
+
+    readonly List<Skirmish> skirmishes = [];
+    readonly List<Arrow> arrows = [];
+    readonly Dictionary<int, double> lastVolley = [];
+    readonly Random rng = new();
+    double now;
+
+    public void Clear()
+    {
+        skirmishes.Clear();
+        arrows.Clear();
+        lastVolley.Clear();
+    }
+
+    static Vector2 Tile(float x, float y) => new((x + 0.5f) * MapView.TS, (y + 0.5f) * MapView.TS);
+
+    public void OnCue(VisualCue cue)
+    {
+        if (cue.Kind == CueKind.Battle && cue.NationA >= 0 && skirmishes.Count < MaxSkirmishes) SpawnSkirmish(cue);
+        else if (cue.Kind == CueKind.Siege && cue.NationA >= 0) SpawnVolley(cue);
+    }
+
+    void SpawnSkirmish(VisualCue cue)
+    {
+        var center = Tile(cue.X, cue.Y);
+        int perSide = Mathf.Clamp(2 + (int)(cue.Size / 60), 2, 7);
+        float angle = (float)(rng.NextDouble() * Mathf.Tau);
+        var axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        var across = new Vector2(-axis.Y, axis.X);
+        var s = new Skirmish { Center = center, Start = now };
+        for (int side = 0; side < 2; side++)
+        {
+            int nation = side == 0 ? cue.NationA : cue.NationB;
+            float dir = side == 0 ? -1 : 1;
+            for (int k = 0; k < perSide; k++)
+            {
+                float spread = (k - (perSide - 1) / 2f) * 0.32f * MapView.TS;
+                s.Fighters.Add(new Fighter
+                {
+                    Nation = nation, Race = World.Nations[nation].Race, Loser = side == 1,
+                    From = center + axis * dir * 1.4f * MapView.TS + across * spread,
+                    To = center + axis * dir * 0.22f * MapView.TS + across * spread,
+                    FallAt = 0.8f + (float)rng.NextDouble() * 0.6f,
+                    Seed = (float)rng.NextDouble() * 10,
+                });
+            }
+        }
+        skirmishes.Add(s);
+    }
+
+    void SpawnVolley(VisualCue cue)
+    {
+        if (lastVolley.TryGetValue(cue.CityId, out double t) && now - t < 0.35) return;
+        lastVolley[cue.CityId] = now;
+        var target = Tile(cue.X, cue.Y);
+        float baseAngle = (float)(rng.NextDouble() * Mathf.Tau);
+        for (int k = 0; k < 3; k++)
+        {
+            float a = baseAngle + (k - 1) * 0.35f;
+            var from = target + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 2.2f * MapView.TS;
+            var to = target + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 0.6f * MapView.TS;
+            arrows.Add(new Arrow(from, to, now + k * 0.08, 0.7f));
+        }
+    }
+
+    public void Advance(double realDelta)
+    {
+        now += realDelta;
+        skirmishes.RemoveAll(s => now - s.Start > 2.6);
+        arrows.RemoveAll(a => now - a.Start > a.Flight);
+    }
+
+    public override void _Draw()
+    {
+        if (World == null) return;
+        float zoom = Cam.Zoom.X, px = 1f / zoom;
+        float q = MapView.PersonPixel(zoom);
+
+        foreach (var s in skirmishes)
+        {
+            float t = (float)(now - s.Start);
+            if (t is > 0.5f and < 1.7f)
+                for (int k = 0; k < 4; k++)
+                {
+                    float a = k * 1.7f + t * 2;
+                    var p = s.Center + new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.6f) * MapView.TS * 0.5f;
+                    DrawCircle(p, MapView.TS * (0.18f + 0.06f * Mathf.Sin(t * 5 + k)), new Color(0.78f, 0.68f, 0.5f, 0.25f));
+                }
+
+            foreach (var f in s.Fighters)
+            {
+                float approach = Mathf.Clamp(t / 0.5f, 0, 1);
+                var pos = f.From.Lerp(f.To, approach);
+                var color = Palette.Of(World.Nations[f.Nation]);
+                var person = Sprites.Villager(f.Race);
+                bool fallen = f.Loser && t > f.FallAt;
+                float fade = f.Loser ? Mathf.Clamp(1 - (t - 2.0f) / 0.6f, 0, 1) : Mathf.Clamp(1 - (t - 1.8f) / 0.6f, 0, 1);
+                if (fade <= 0) continue;
+
+                if (fallen)
+                {
+                    // Lying on the ground, greyed out.
+                    DrawSetTransform(pos, Mathf.Pi / 2, Vector2.One);
+                    Sprites.Draw(this, person, Vector2.Zero, q, color.Darkened(0.5f), 0.75f * fade);
+                    DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+                    continue;
+                }
+                if (t > 0.5f) pos += new Vector2(Mathf.Sin(t * 13 + f.Seed), Mathf.Cos(t * 11 + f.Seed)) * q * 1.5f;
+                Sprites.Draw(this, person, pos, q, color, fade);
+                if (t is > 0.45f and < 1.7f)
+                {
+                    float swing = Mathf.Sin(t * 16 + f.Seed);
+                    var hand = pos + new Vector2(0, -person.Height * q * 0.55f);
+                    var tip = hand + new Vector2(Mathf.Cos(swing), -Mathf.Abs(Mathf.Sin(swing))) * q * 5f;
+                    DrawLine(hand, tip, new Color("e8e2d2") with { A = fade }, Math.Max(px, q * 0.7f));
+                    if (swing > 0.92f) DrawCircle(tip, q * 1.2f, new Color(1f, 0.95f, 0.7f, 0.9f * fade));
+                }
+            }
+        }
+
+        foreach (var a in arrows)
+        {
+            float t = (float)((now - a.Start) / a.Flight);
+            if (t < 0) continue;
+            float lift = 4 * t * (1 - t) * MapView.TS * 0.9f;
+            var p = a.From.Lerp(a.To, t) - new Vector2(0, lift);
+            float t2 = Math.Min(1, t + 0.05f);
+            var p2 = a.From.Lerp(a.To, t2) - new Vector2(0, 4 * t2 * (1 - t2) * MapView.TS * 0.9f);
+            var dir = (p2 - p).Normalized();
+            DrawLine(p - dir * MapView.TS * 0.28f, p, new Color("e8e2d2"), Math.Max(px, MapView.TS * 0.06f));
+        }
+    }
+}

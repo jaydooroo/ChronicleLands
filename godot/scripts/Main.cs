@@ -8,35 +8,44 @@ namespace ChronicleLands;
 
 /// <summary>
 /// Owns the World and drives it: one tick per game-month, 12 ticks a second at 1× speed.
-/// Command-line user args (after "--"): --seed=N, --years=N (fast-forward), --shot=PATH (save a screenshot and quit), --speed=N.
+/// Command-line user args (after "--"): --seed=N, --years=N (fast-forward), --shot=PATH (save a screenshot and quit),
+/// --speed=N, --focus=ZOOM (centre on the largest capital), --whole (start on the whole map), --mute.
 /// </summary>
 public partial class Main : Node
 {
     const string SavePath = "user://save.json";
+    /// <summary>Zoom a new world opens at: close enough to see people and houses.</summary>
+    const float StartZoom = 2.2f;
 
     public World World { get; private set; } = null!;
     public Tool Tool { get; set; } = Tool.Inspect;
     public int PlaceRace { get; set; }
     public int Selected { get; private set; } = -1;
     public int UnitCount => units.Count;
+    public bool SoundOn => audio.Enabled;
 
     GameData data = null!;
     Camera2D cam = null!;
     MapView map = null!;
     UnitLayer units = null!;
+    BattleLayer battles = null!;
     LabelLayer labels = null!;
+    AudioFx audio = null!;
     Hud hud = null!;
     int speed = 1, speedBeforeModal = 1;
     double accumulator, panelTimer, syncTimer;
-    int lastYear;
+    int lastYear, lastDecorYear;
+    bool decorDirty;
 
-    bool dragging, dragMoved;
+    bool dragging, dragMoved, painting;
     MouseButton dragButton;
     Vector2 dragStart;
+    Vector2I? lastBrushTile, pendingFirst;
 
     string? shotPath;
-    int shotFrames = -1;
+    int shotFrames = -1, shotAt = 30;
     float focusZoom;
+    bool startWhole, demoBattle;
 
     public override void _Ready()
     {
@@ -46,8 +55,12 @@ public partial class Main : Node
         AddChild(cam);
         units = new UnitLayer { Cam = cam };
         map = new MapView { Cam = cam, Units = units };
+        battles = new BattleLayer { Cam = cam };
         AddChild(map);
         AddChild(units);
+        AddChild(battles);
+        audio = new AudioFx();
+        AddChild(audio);
         var labelCanvas = new CanvasLayer { Layer = 1 };
         AddChild(labelCanvas);
         var hudCanvas = new CanvasLayer { Layer = 2 };
@@ -70,6 +83,10 @@ public partial class Main : Node
                 case "--shot": shotPath = value; shotFrames = 0; break;
                 case "--speed": speed = int.Parse(value); break;
                 case "--focus": focusZoom = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--whole": startWhole = true; break;
+                case "--shotat": shotAt = int.Parse(value); break;
+                case "--demo-battle": demoBattle = true; break;
+                case "--mute": audio.SetEnabled(false); break;
             }
         }
 
@@ -79,15 +96,70 @@ public partial class Main : Node
             World.AdvanceYears(fastForward);
             World.Cues.Clear(); // centuries of settler cues would mark every city as still being built
             AfterTicks();
+            map.RefreshDecor();
             units.Sync();
             for (int i = 0; i < 40; i++) units.Advance(0.25);
             hud.Refresh();
+            OpeningView();
         }
         if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
+        if (demoBattle) StageDemoBattle();
         hud.SyncSpeed(speed);
     }
 
-    /// <summary>Zooms onto the biggest nation's capital and selects it; used for close-up screenshots.</summary>
+    /// <summary>Stages a skirmish and a siege volley beside the largest capital, for screenshots of the battle visuals.</summary>
+    void StageDemoBattle()
+    {
+        var alive = World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
+        if (alive.Count < 2 || World.CityById(alive[0].Capital) is not { } c) return;
+        battles.OnCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Battle, c.X + 2, c.Y + 1, NationA: alive[0].Id, NationB: alive[1].Id, Size: 400));
+        battles.OnCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Siege, c.X, c.Y, c.Id, NationA: alive[1].Id, NationB: alive[0].Id, Size: 200));
+    }
+
+    public void NewWorld(ulong? seed = null) => Attach(new World(data, seed ?? (ulong)System.Random.Shared.NextInt64()));
+
+    void Attach(World w)
+    {
+        World = w;
+        World.EventRaised += audio.OnEvent;
+        lastYear = lastDecorYear = World.Year;
+        Selected = -1;
+        pendingFirst = null;
+        map.Bind(World);
+        units.Bind(World);
+        battles.World = World;
+        battles.Clear();
+        labels.World = World;
+        hud.Bind(World);
+        OpeningView();
+    }
+
+    // ---------------------------------------------------------------- camera
+
+    float FitZoom()
+    {
+        var view = GetViewport().GetVisibleRect().Size;
+        return Math.Min((view.X - 420) / (World.W * MapView.TS), (view.Y - 64 - 150) / (World.H * MapView.TS));
+    }
+
+    /// <summary>Shows the whole map, centred in the area between the bars and left of the side panel.</summary>
+    public void ShowWholeMap()
+    {
+        float zoom = FitZoom();
+        cam.Zoom = new Vector2(zoom, zoom);
+        cam.Position = new Vector2(World.W * MapView.TS / 2, World.H * MapView.TS / 2) + new Vector2(206, (150 - 64) / 2f) / zoom;
+    }
+
+    void OpeningView()
+    {
+        if (startWhole || shotPath != null && focusZoom <= 0) { ShowWholeMap(); return; }
+        var top = World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ThenBy(n => n.Id).FirstOrDefault();
+        var city = top != null ? World.CityById(top.Capital) : null;
+        if (city == null) { ShowWholeMap(); return; }
+        cam.Zoom = new Vector2(StartZoom, StartZoom);
+        cam.Position = new Vector2((city.X + 0.5f) * MapView.TS, (city.Y + 0.5f) * MapView.TS) + new Vector2(206, 0) / StartZoom;
+    }
+
     void FocusOnLargestCapital(float zoom)
     {
         var top = World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).FirstOrDefault();
@@ -97,28 +169,23 @@ public partial class Main : Node
         Select(top.Id);
     }
 
-    public void NewWorld(ulong? seed = null)
+    /// <summary>Keeps the view centre over the map so the world can't be scrolled away.</summary>
+    void ClampCamera()
     {
-        World = new World(data, seed ?? (ulong)System.Random.Shared.NextInt64());
-        lastYear = World.Year;
-        Selected = -1;
-        map.Bind(World);
-        units.Bind(World);
-        labels.World = World;
-        hud.Bind(World);
-        FitCamera();
+        float mapW = World.W * MapView.TS, mapH = World.H * MapView.TS;
+        cam.Position = new Vector2(Mathf.Clamp(cam.Position.X, 0, mapW + 400 / cam.Zoom.X), Mathf.Clamp(cam.Position.Y, 0, mapH));
     }
 
-    void FitCamera()
+    void Zoom(float factor)
     {
-        var view = GetViewport().GetVisibleRect().Size;
-        float mapW = World.W * MapView.TS, mapH = World.H * MapView.TS;
-        float usableW = view.X - 420, usableH = view.Y - 64 - 108;
-        float zoom = Math.Min(usableW / mapW, usableH / mapH);
-        cam.Zoom = new Vector2(zoom, zoom);
-        // Centre the map in the area left of the side panel and between the bars.
-        cam.Position = new Vector2(mapW / 2, mapH / 2) + new Vector2(206, (108 - 64) / 2f) / zoom;
+        var mouse = map.GetGlobalMousePosition();
+        float old = cam.Zoom.X;
+        float z = Mathf.Clamp(old * factor, FitZoom() * 0.8f, 8f);
+        cam.Zoom = new Vector2(z, z);
+        cam.Position = mouse - (mouse - cam.Position) * (old / z);
     }
+
+    // ---------------------------------------------------------------- controls used by the HUD
 
     public void SetSpeed(int value)
     {
@@ -132,11 +199,23 @@ public partial class Main : Node
         else SetSpeed(speedBeforeModal);
     }
 
+    public void ToggleSound()
+    {
+        audio.SetEnabled(!audio.Enabled);
+        hud.Refresh();
+    }
+
     public void Select(int nation)
     {
         Selected = nation;
         map.Selected = nation;
         hud.Refresh();
+    }
+
+    public void CancelPending()
+    {
+        pendingFirst = null;
+        map.Selected = Selected;
     }
 
     public string Save()
@@ -152,14 +231,7 @@ public partial class Main : Node
         if (!FileAccess.FileExists(SavePath)) return "저장된 세계가 없습니다.";
         try
         {
-            var save = SaveGame.FromJson(FileAccess.GetFileAsString(SavePath));
-            World = save.Load(data);
-            lastYear = World.Year;
-            Selected = -1;
-            map.Bind(World);
-            units.Bind(World);
-            labels.World = World;
-            hud.Bind(World);
+            Attach(SaveGame.FromJson(FileAccess.GetFileAsString(SavePath)).Load(data));
             return $"{World.Year}년 세계를 불러왔습니다.";
         }
         catch (Exception e)
@@ -167,6 +239,8 @@ public partial class Main : Node
             return "불러오지 못했습니다: " + e.Message;
         }
     }
+
+    // ---------------------------------------------------------------- frame
 
     public override void _Process(double delta)
     {
@@ -183,19 +257,30 @@ public partial class Main : Node
         }
         AfterTicks();
 
+        // Towns are repainted every couple of years (every year at normal speed) and after terrain edits.
+        if (decorDirty || World.Year - lastDecorYear >= (speed > 3 ? 2 : 1))
+        {
+            map.RefreshDecor();
+            lastDecorYear = World.Year;
+            decorDirty = false;
+        }
+
         units.Advance(delta * speed);
+        battles.Advance(delta);
         syncTimer += delta;
         if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }
 
+        ClampCamera();
         map.Frac = speed > 0 ? (float)Math.Clamp(accumulator, 0, 1) : 1f;
         map.QueueRedraw();
         units.QueueRedraw();
+        battles.QueueRedraw();
         labels.QueueRedraw();
 
         panelTimer += delta;
         if (panelTimer > 0.45) { hud.Refresh(); panelTimer = 0; }
 
-        if (shotFrames >= 0 && ++shotFrames == 30)
+        if (shotFrames >= 0 && ++shotFrames == shotAt)
         {
             var image = GetViewport().GetTexture().GetImage();
             var err = image.SavePng(shotPath!);
@@ -211,6 +296,7 @@ public partial class Main : Node
         {
             map.ApplyTerrainChanges(World.TerrainChanges);
             World.TerrainChanges.Clear();
+            decorDirty = true;
         }
         if (World.TerritoryDirty || World.Year != lastYear)
         {
@@ -222,9 +308,34 @@ public partial class Main : Node
         {
             map.AddCue(cue);
             units.OnCue(cue);
+            battles.OnCue(cue);
+            audio.OnCue(cue);
         }
         World.Cues.Clear();
     }
+
+    // ---------------------------------------------------------------- input
+
+    static GodPower? PowerFor(Tool tool) => tool switch
+    {
+        Tool.Bless => GodPower.Bless,
+        Tool.Famine => GodPower.Famine,
+        Tool.Plague => GodPower.Plague,
+        Tool.Inspire => GodPower.Inspire,
+        Tool.Discord => GodPower.Discord,
+        Tool.Peace => GodPower.Peace,
+        Tool.War => GodPower.War,
+        Tool.Truce => GodPower.Truce,
+        Tool.Ally => GodPower.Ally,
+        Tool.BreakAlliance => GodPower.BreakAlliance,
+        Tool.NewTribe => GodPower.NewTribe,
+        Tool.RaiseLand => GodPower.RaiseLand,
+        Tool.LowerLand => GodPower.LowerLand,
+        Tool.PlantForest => GodPower.PlantForest,
+        _ => null,
+    };
+
+    bool BrushSelected => PowerFor(Tool) is { } p && World.IsBrush(p);
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -235,7 +346,8 @@ public partial class Main : Node
                 else if (key.Keycode == Key.Key1) SetSpeed(1);
                 else if (key.Keycode == Key.Key2) SetSpeed(3);
                 else if (key.Keycode == Key.Key3) SetSpeed(10);
-                else if (key.Keycode == Key.Escape) hud.CloseHistory();
+                else if (key.Keycode == Key.Home) ShowWholeMap();
+                else if (key.Keycode == Key.Escape) { hud.CloseHistory(); CancelPending(); }
                 break;
 
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown, Pressed: true } wheel:
@@ -249,11 +361,18 @@ public partial class Main : Node
                     dragMoved = false;
                     dragButton = button.ButtonIndex;
                     dragStart = button.Position;
+                    if (button.ButtonIndex == MouseButton.Left && BrushSelected)
+                    {
+                        painting = true;
+                        lastBrushTile = null;
+                        PaintAt(TileUnderMouse());
+                    }
                 }
                 else if (dragging)
                 {
                     dragging = false;
-                    if (!dragMoved && button.ButtonIndex == MouseButton.Left && TileUnderMouse() is { } t) Click(t.X, t.Y);
+                    painting = false;
+                    if (!dragMoved && button.ButtonIndex == MouseButton.Left && !BrushSelected && TileUnderMouse() is { } t) Click(t.X, t.Y);
                 }
                 break;
 
@@ -261,22 +380,13 @@ public partial class Main : Node
                 if (dragging)
                 {
                     if (motion.Position.DistanceTo(dragStart) > 5) dragMoved = true;
-                    if (dragMoved && (Tool == Tool.Inspect || dragButton == MouseButton.Right))
-                        cam.Position -= motion.Relative / cam.Zoom.X;
+                    // Left-drag paints with a brush and pans with any other tool; right-drag always pans.
+                    if (painting) PaintAt(TileUnderMouse());
+                    else if (dragMoved) cam.Position -= motion.Relative / cam.Zoom.X;
                 }
                 UpdateHover(motion.Position);
                 break;
         }
-    }
-
-    void Zoom(float factor)
-    {
-        var mouse = map.GetGlobalMousePosition();
-        float old = cam.Zoom.X;
-        float fit = Math.Min((GetViewport().GetVisibleRect().Size.X - 420) / (World.W * MapView.TS), 1f);
-        float z = Mathf.Clamp(old * factor, fit * 0.8f, 8f);
-        cam.Zoom = new Vector2(z, z);
-        cam.Position = mouse - (mouse - cam.Position) * (old / z);
     }
 
     Vector2I? TileUnderMouse()
@@ -286,37 +396,22 @@ public partial class Main : Node
         return World.InBounds(x, y) ? new Vector2I(x, y) : null;
     }
 
-    Vector2I? pendingFirst;
-
-    /// <summary>Forgets a half-finished two-nation pick (war, truce, alliance).</summary>
-    public void CancelPending()
+    void PaintAt(Vector2I? tile)
     {
-        pendingFirst = null;
-        map.Selected = Selected;
+        if (tile is not { } t || t == lastBrushTile || PowerFor(Tool) is not { } power) return;
+        lastBrushTile = t;
+        var result = World.Apply(power, t.X, t.Y);
+        if (result.Ok) { audio.Play("earth", -14, 0.12); AfterTicks(); }
     }
 
     void Click(int x, int y)
     {
         int owner = World.Owner[World.Idx(x, y)];
-        if (Tool == Tool.Inspect)
+        if (PowerFor(Tool) is not { } power)
         {
             Select(owner);
             return;
         }
-        var power = Tool switch
-        {
-            Tool.Bless => GodPower.Bless,
-            Tool.Famine => GodPower.Famine,
-            Tool.Plague => GodPower.Plague,
-            Tool.Inspire => GodPower.Inspire,
-            Tool.Discord => GodPower.Discord,
-            Tool.Peace => GodPower.Peace,
-            Tool.War => GodPower.War,
-            Tool.Truce => GodPower.Truce,
-            Tool.Ally => GodPower.Ally,
-            Tool.BreakAlliance => GodPower.BreakAlliance,
-            _ => GodPower.NewTribe,
-        };
 
         GodResult result;
         Vector2I? first = null;
@@ -329,6 +424,7 @@ public partial class Main : Node
                 map.Selected = owner;
                 string name = World.NameOf(World.Nations[owner]);
                 hud.Flash($"{name}{Chronicle.Sim.Chronicle.EventText.Josa(name, "을", "를")} 골랐습니다. 이제 상대 국가를 클릭하세요.");
+                audio.Play("click", -12);
                 return;
             }
             first = pendingFirst;
@@ -338,17 +434,19 @@ public partial class Main : Node
         else result = World.Apply(power, x, y, PlaceRace);
 
         if (!result.Ok) { hud.Flash(result.Message); return; }
-        var (radius, color) = power switch
+        var (radius, color, sound) = power switch
         {
-            GodPower.Bless => (7f, new Color("9fd46a")),
-            GodPower.Famine => (7f, new Color("c99a3a")),
-            GodPower.Plague => (14f, new Color("9b6fc0")),
-            GodPower.Inspire => (5f, new Color("7fc4e8")),
-            GodPower.Discord or GodPower.War or GodPower.BreakAlliance => (6f, new Color("e0603f")),
-            GodPower.Peace or GodPower.Truce => (6f, Palette.Fg),
-            GodPower.Ally => (6f, Palette.Accent),
-            _ => (4f, Palette.Accent),
+            GodPower.Bless => (7f, new Color("9fd46a"), "bless"),
+            GodPower.Famine => (7f, new Color("c99a3a"), "dark"),
+            GodPower.Plague => (14f, new Color("9b6fc0"), "dark"),
+            GodPower.Inspire => (5f, new Color("7fc4e8"), "bless"),
+            GodPower.Discord or GodPower.BreakAlliance => (6f, new Color("e0603f"), "dark"),
+            GodPower.War => (6f, new Color("e0603f"), "horn"),
+            GodPower.Peace or GodPower.Truce => (6f, Palette.Fg, "chime"),
+            GodPower.Ally => (6f, Palette.Accent, "chime"),
+            _ => (4f, Palette.Accent, "bless"),
         };
+        audio.Play(sound, -6, 0);
         map.AddRing(x, y, radius, color);
         if (first is { } f) map.AddRing(f.X, f.Y, radius, color);
         AfterTicks();
@@ -360,12 +458,17 @@ public partial class Main : Node
     {
         var t = TileUnderMouse();
         map.Hover = t;
+        map.BrushAt = BrushSelected ? t : null;
         if (t is not { } tile) { hud.HideTip(); return; }
         int i = World.Idx(tile.X, tile.Y);
         var lines = new List<string>();
         string res = World.Res[i] != 0 ? $" · {World.Data.Resources[World.Res[i]].Name} 광맥" : "";
         lines.Add(World.Data.Terrain[World.Terr[i]].Name + res);
-        if (World.Owner[i] >= 0) lines.Add(World.NameOf(World.Nations[World.Owner[i]]) + " 영토");
+        if (World.Owner[i] >= 0)
+        {
+            var owner = World.Nations[World.Owner[i]];
+            lines.Add(World.NameOf(owner) + " 영토" + (World.AllianceOf(owner) is { } al ? $" · {al.Name}" : ""));
+        }
         if (World.CityAt[i] >= 0 && World.CityById(World.CityAt[i]) is { } c)
         {
             var n = World.Nations[c.Nation];

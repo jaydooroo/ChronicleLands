@@ -8,6 +8,8 @@ uniform sampler2D palette : filter_nearest;
 uniform vec2 grid_size;
 uniform float palette_size;
 uniform int selected = -1;
+// Fill opacity: strong when zoomed out (a political map), faint up close so towns and fields show through.
+uniform float fill_alpha = 0.31;
 
 int owner_at(vec2 cell) {
 	vec4 c = texture(owner_tex, (cell + 0.5) / grid_size);
@@ -33,7 +35,7 @@ void fragment() {
 		if (border) {
 			COLOR = front ? vec4(0.92, 0.31, 0.22, 1.0) : vec4(min(col + 0.16, vec3(1.0)), o == selected ? 1.0 : 0.88);
 		} else {
-			COLOR = vec4(col, o == selected ? 0.47 : 0.31);
+			COLOR = vec4(col, o == selected ? fill_alpha + 0.16 : fill_alpha);
 		}
 	}
 }

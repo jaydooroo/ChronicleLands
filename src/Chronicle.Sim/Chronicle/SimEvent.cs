@@ -40,5 +40,8 @@ public sealed class SimEvent
 
 public enum CueKind { Battle, Siege, Settled }
 
-/// <summary>Presentation hints (sparks, siege fires, settlers walking). Never read by the simulation.</summary>
-public readonly record struct VisualCue(CueKind Kind, int X, int Y, int CityId = -1, int FromCityId = -1);
+/// <summary>
+/// Presentation hints (skirmishes, siege fires, settlers walking). Never read by the simulation.
+/// For battles NationA won and NationB lost; for sieges NationA is the attacker. Size is the smaller army's strength.
+/// </summary>
+public readonly record struct VisualCue(CueKind Kind, int X, int Y, int CityId = -1, int FromCityId = -1, int NationA = -1, int NationB = -1, double Size = 0);

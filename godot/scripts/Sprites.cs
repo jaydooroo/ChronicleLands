@@ -86,7 +86,10 @@ public static class Sprites
         [Tool.Truce] = [".m........", ".mwwwwww..", ".mwwwwwww.", ".mwwwwww..", ".mwwwww...", ".m........", ".m........", ".m........", ".m........", "mmm......."],
         [Tool.Ally] = ["..........", "..........", ".yyy..yyy.", "y...yy...y", "y..y..y..y", "y..y..y..y", "y...yy...y", ".yyy..yyy.", "..........", ".........."],
         [Tool.BreakAlliance] = ["..........", "..........", ".rrr...rr.", "r...r....r", "r....r...r", "r....r...r", "r...r....r", ".rrr...rr.", "..........", ".........."],
-        [Tool.NewTribe] = ["....yy....", "...yyyy...", "....yy....", "..yyyyyy..", ".y.yyyy.y.", "...yyyy...", "...y..y...", "...y..y...", "..yy..yy..", ".........."],
+        [Tool.RaiseLand] = ["....g.....", "...ggg....", "..ggggg...", "....g.....", "....g.....", "..........", "...nnnn...", "..nnnnnn..", ".nnnnnnnn.", "nnnnnnnnnn"],
+        [Tool.LowerLand] = ["....b.....", "....b.....", "..bbbbb...", "...bbb....", "....b.....", "..........", "bbbbbbbbbb", ".b.b.b.b.b", "bbbbbbbbbb", ".........."],
+        [Tool.PlantForest] = ["....g.....", "...ggg....", "..ggggg...", ".ggggggg..", "..ggggg...", ".ggggggg..", "ggggggggg.", "....n.....", "....n.....", "...nnn...."],
+        [Tool.NewTribe] =["....yy....", "...yyyy...", "....yy....", "..yyyyyy..", ".y.yyyy.y.", "...yyyy...", "...y..y...", "...y..y...", "..yy..yy..", ".........."],
     };
 
     static SpritePair[] villagers = [];

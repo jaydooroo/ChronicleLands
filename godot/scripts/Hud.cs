@@ -6,7 +6,7 @@ using Godot;
 
 namespace ChronicleLands;
 
-public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, War, Truce, Ally, BreakAlliance, NewTribe }
+public enum Tool { Inspect, Bless, Famine, Plague, Inspire, Discord, Peace, War, Truce, Ally, BreakAlliance, NewTribe, RaiseLand, LowerLand, PlantForest }
 
 /// <summary>Top bar, nation panel, chronicle, god-power toolbar and the "history so far" window, all built in code.</summary>
 public partial class Hud : Control
@@ -25,7 +25,13 @@ public partial class Hud : Control
         (Tool.Ally, "동맹", "d4a84a", "두 국가를 차례로 클릭하면 동맹을 맺거나 한쪽 동맹에 합류시킵니다."),
         (Tool.BreakAlliance, "동맹 파기", "e0603f", "클릭한 국가가 동맹에서 탈퇴합니다. 옛 동맹국과의 관계가 나빠집니다."),
         (Tool.NewTribe, "부족 창조", "d4a84a", "종족을 고른 뒤 비어 있는 땅을 클릭하면 새 부족이 나타납니다."),
+        (Tool.RaiseLand, "땅 올리기", "9fd46a", "끌면서 칠하세요. 바다는 해안으로, 평지는 구릉과 산으로 솟아오릅니다. 도시는 건드리지 않습니다."),
+        (Tool.LowerLand, "땅 낮추기", "7fc4e8", "끌면서 칠하세요. 산은 낮아지고 해안은 바다가 됩니다. 물에 잠긴 땅은 주인을 잃습니다."),
+        (Tool.PlantForest, "숲 심기", "5b9a42", "끌면서 칠하세요. 초원, 해안, 사막, 툰드라에 숲이 자랍니다. 실반이 좋아합니다."),
     ];
+
+    static readonly Tool[] LandTools = [Tool.Inspect, Tool.RaiseLand, Tool.LowerLand, Tool.PlantForest];
+    static readonly Tool[] PowerTools = [Tool.Bless, Tool.Famine, Tool.Plague, Tool.Inspire, Tool.Discord, Tool.Peace, Tool.War, Tool.Truce, Tool.Ally, Tool.BreakAlliance, Tool.NewTribe];
 
     public Main Main { get; set; } = null!;
     public Font UiFont { get; private set; } = null!;
@@ -35,7 +41,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!;
+    Button tabNow = null!, tabHistory = null!, soundButton = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
     Window historyWindow = null!;
@@ -135,6 +141,10 @@ public partial class Hud : Control
             speedButtons.Add(b);
             row.AddChild(b);
         }
+        AddButton(row, "전체 지도", () => Main.ShowWholeMap());
+        soundButton = new Button { Text = "소리 켬", FocusMode = FocusModeEnum.None };
+        soundButton.Pressed += () => Main.ToggleSound();
+        row.AddChild(soundButton);
         AddButton(row, "여기까지의 역사", OpenHistory);
         AddButton(row, "저장", () => Flash(Main.Save()));
         AddButton(row, "불러오기", () => Flash(Main.Load()));
@@ -182,13 +192,23 @@ public partial class Hud : Control
 
     void BuildToolbar()
     {
-        var bar = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetLeft = 8, OffsetTop = -100, OffsetRight = -412, OffsetBottom = -8 };
+        var bar = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetLeft = 8, OffsetTop = -142, OffsetRight = -412, OffsetBottom = -8 };
         AddChild(bar);
         var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 6);
         bar.AddChild(col);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 4);
-        col.AddChild(row);
+        HBoxContainer Row(string title)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 4);
+            var label = MakeLabel(title, 12, Palette.Muted);
+            label.CustomMinimumSize = new Vector2(52, 0);
+            row.AddChild(label);
+            col.AddChild(row);
+            return row;
+        }
+        var landRow = Row("대지");
+        var powerRow = Row("신의 개입");
         foreach (var (tool, label, color, _) in Tools)
         {
             var b = new Button { Text = label, ToggleMode = true, ButtonPressed = tool == Tool.Inspect, FocusMode = FocusModeEnum.None, Icon = Sprites.Icon(tool) };
@@ -197,11 +217,11 @@ public partial class Hud : Control
             b.Pressed += () => SelectTool(tool);
             b.SetMeta("tool", (int)tool);
             toolButtons.Add(b);
-            row.AddChild(b);
+            (LandTools.Contains(tool) ? landRow : powerRow).AddChild(b);
         }
         raceSelect = new OptionButton { Visible = false, FocusMode = FocusModeEnum.None };
         raceSelect.ItemSelected += idx => { Main.PlaceRace = (int)idx; Flash(world.Data.Races[(int)idx].Desc); };
-        row.AddChild(raceSelect);
+        landRow.AddChild(raceSelect);
         hint = MakeLabel(Tools[0].hint, 12, Palette.Muted);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(hint);
@@ -308,6 +328,7 @@ public partial class Hud : Control
     {
         if (world == null) return;
         yearLabel.Text = $"{world.Year:N0}년";
+        soundButton.Text = Main.SoundOn ? "소리 켬" : "소리 끔";
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");

@@ -13,4 +13,4 @@ godot/export_presets.cfg
 *.translation
 
 # local tools
-tools/godot/
+tools/

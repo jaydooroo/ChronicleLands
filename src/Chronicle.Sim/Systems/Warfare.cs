@@ -147,7 +147,7 @@ public sealed partial class World
         if (w != null) w.Dead += (lose.Str + Math.Min(win.Str, lose.Str * 0.5)) * 10;
         win.Str = Math.Max(1, win.Str - lose.Str * 0.5);
         lose.Dead = true;
-        Cues.Add(new VisualCue(CueKind.Battle, (a.X + b.X) / 2, (a.Y + b.Y) / 2));
+        Cues.Add(new VisualCue(CueKind.Battle, (a.X + b.X) / 2, (a.Y + b.Y) / 2, NationA: win.Nation, NationB: lose.Nation, Size: Math.Min(a.Str, b.Str)));
 
         var winner = Nations[win.Nation];
         var loser = Nations[lose.Nation];
@@ -175,7 +175,7 @@ public sealed partial class World
         double def = target.Pop * 0.32 * Data.Eras[defender.Era].Mil * Eff(defender, Stat.Martial)
                    * (defender.Capital == target.Id ? 1.4 : 1) * fort * RaceOf(defender).TerrainMod[(int)t]
                    * (RaceOf(Nations[a.Nation]).Key == "tusk" ? 1.25 : 1);
-        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id));
+        Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str));
         if (a.Str * (0.5 + Rng.NextDouble()) > def * (0.5 + Rng.NextDouble()))
         {
             Capture(target, Nations[a.Nation], a);
