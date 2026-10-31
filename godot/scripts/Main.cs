@@ -32,7 +32,7 @@ public partial class Main : Node
     LabelLayer labels = null!;
     AudioFx audio = null!;
     Hud hud = null!;
-    int speed = 1, speedBeforeModal = 1;
+    float speed = 1, speedBeforeModal = 1;
     double accumulator, panelTimer, syncTimer;
     int lastYear, lastDecorYear;
     bool decorDirty;
@@ -82,7 +82,7 @@ public partial class Main : Node
                 case "--seed": seed = ulong.Parse(value); break;
                 case "--years": fastForward = int.Parse(value); break;
                 case "--shot": shotPath = value; shotFrames = 0; break;
-                case "--speed": speed = int.Parse(value); break;
+                case "--speed": speed = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--focus": focusZoom = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--whole": startWhole = true; break;
                 case "--shotat": shotAt = int.Parse(value); break;
@@ -206,7 +206,7 @@ public partial class Main : Node
 
     // ---------------------------------------------------------------- controls used by the HUD
 
-    public void SetSpeed(int value)
+    public void SetSpeed(float value)
     {
         speed = value;
         hud.SyncSpeed(speed);
@@ -367,9 +367,10 @@ public partial class Main : Node
         {
             case InputEventKey { Pressed: true, Echo: false } key:
                 if (key.Keycode == Key.Space) SetSpeed(speed == 0 ? 1 : 0);
-                else if (key.Keycode == Key.Key1) SetSpeed(1);
-                else if (key.Keycode == Key.Key2) SetSpeed(3);
-                else if (key.Keycode == Key.Key3) SetSpeed(10);
+                else if (key.Keycode == Key.Key1) SetSpeed(0.25f);
+                else if (key.Keycode == Key.Key2) SetSpeed(1);
+                else if (key.Keycode == Key.Key3) SetSpeed(3);
+                else if (key.Keycode == Key.Key4) SetSpeed(10);
                 else if (key.Keycode == Key.Home) ShowWholeMap();
                 else if (key.Keycode == Key.Escape) { hud.CloseHistory(); hud.CloseHelp(); CancelPending(); }
                 break;

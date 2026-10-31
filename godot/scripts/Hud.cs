@@ -67,7 +67,7 @@ public partial class Hud : Control
 
     const string HelpText =
         "[font_size=22][b]이 세계는 어떻게 돌아가나요?[/b][/font_size]\n\n" +
-        "[b]1년 = 12개월.[/b] 1× 속도에서 1초가 1년입니다. 군대는 매달, 경제·연구·외교는 매년 움직입니다.\n\n" +
+        "[b]1년 = 12개월.[/b] 1× 속도에서 1초가 1년, ¼×에서는 4초가 1년입니다. 군대는 매달, 경제·연구·외교는 매년 움직입니다.\n\n" +
         "[font_size=17][b]군대와 전쟁[/b][/font_size]\n" +
         "• [b]상비군[/b]: 평소에도 군대가 보입니다. 도시마다 창병이 지키고(수도 3명, 국경 도시 2명), 수도 옆에서는 병사들이 줄 맞춰 [b]훈련[/b]하며, 국경 도시의 [b]순찰대[/b]가 국경선을 따라 걷습니다. 사이가 나쁜 이웃과 맞닿은 국경에는 순찰대가 더 많습니다. 강한 나라일수록 훈련대와 순찰대가 큽니다.\n" +
         "• [b]출정[/b]: 집결이나 전쟁이 시작되면 순찰대가 자기 나라 군대로 걸어가 합류하고, 훈련장도 절반으로 줄어듭니다. 전쟁이 끝나면 다시 순찰과 훈련으로 돌아갑니다.\n" +
@@ -84,7 +84,7 @@ public partial class Hud : Control
         "[font_size=17][b]신의 개입[/b][/font_size]\n" +
         "아래 도구줄의 [b]대지[/b] 줄은 지형 붓(끌면서 칠하기), [b]신의 개입[/b] 줄은 국가에 거는 능력입니다. 전쟁·휴전·동맹은 두 나라를 차례로 클릭합니다.\n\n" +
         "[font_size=17][b]조작[/b][/font_size]\n" +
-        "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 1/2/3: 속도 · Home: 전체 지도 · Esc: 선택 취소";
+        "끌기: 이동 · 휠: 확대 · 스페이스: 일시정지 · 1/2/3/4: 속도(¼×·1×·3×·10×). ¼×로 두면 전투와 공성을 자세히 볼 수 있습니다 · Home: 전체 지도 · Esc: 선택 취소";
 
     void BuildHelpWindow()
     {
@@ -184,7 +184,7 @@ public partial class Hud : Control
         yearLabel = MakeLabel("1년", 22, Palette.Accent);
         row.AddChild(yearLabel);
 
-        foreach (var (speed, label) in new[] { (0, "정지"), (1, "1×"), (3, "3×"), (10, "10×") })
+        foreach (var (speed, label) in new[] { (0f, "정지"), (0.25f, "¼×"), (1f, "1×"), (3f, "3×"), (10f, "10×") })
         {
             var b = new Button { Text = label, ToggleMode = true, ButtonPressed = speed == 1, FocusMode = FocusModeEnum.None };
             b.Pressed += () => Main.SetSpeed(speed);
@@ -315,9 +315,9 @@ public partial class Hud : Control
         Refresh();
     }
 
-    public void SyncSpeed(int speed)
+    public void SyncSpeed(float speed)
     {
-        foreach (var b in speedButtons) b.SetPressedNoSignal((int)b.GetMeta("speed") == speed);
+        foreach (var b in speedButtons) b.SetPressedNoSignal(Mathf.IsEqualApprox((float)b.GetMeta("speed"), speed));
     }
 
     void SelectTool(Tool tool)
