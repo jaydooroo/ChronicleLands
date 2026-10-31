@@ -152,7 +152,7 @@ public partial class Main : Node
             cam.Zoom = new Vector2(Math.Max(focusZoom, 6), Math.Max(focusZoom, 6));
             cam.Position = new Vector2((r.X + 0.5f) * MapView.TS, (r.Y + 0.5f) * MapView.TS) + new Vector2(206, 0) / cam.Zoom.X;
         }
-        if (pickAfterStart == "soldier" && World.Soldiers.FirstOrDefault(s => !s.Dead && s.Army >= 0) is { } first)
+        if (pickAfterStart == "soldier" && World.Soldiers.Where(s => !s.Dead && s.Army >= 0).OrderByDescending(s => s.Kills).FirstOrDefault() is { } first)
         {
             SelectedSoldier = first;
             map.SelectedSoldier = first;

@@ -34,16 +34,61 @@ public sealed partial class World
         };
         int count = Math.Clamp((int)Math.Round(str / SoldierStr), 1, MaxArmySoldiers);
         float hp = (float)(str / count), atk = hp * AtkShare * Forged(n);
+        // Up to a third of the ranks are veterans of earlier wars, the most battle-hardened first.
+        n.Veterans.RemoveAll(v => Year - v.Enlisted > 40); // too old to march
+        var vets = n.Veterans.OrderByDescending(v => v.Kills).ThenBy(v => v.Id).Take(count / 3).ToList();
+        foreach (var v in vets) n.Veterans.Remove(v);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = FormationOffset(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = n.Id, Army = a.Id, Slot = k, Enlisted = Year, X = a.Fx + ox, Y = a.Fy + oy, MaxHp = hp, Hp = hp, Atk = atk };
+            var v = k < vets.Count ? vets[k] : null;
+            int id = v?.Id ?? nextSoldierId++;
+            float vhp = v == null ? hp : hp * (1 + 0.1f * RankFor(v.Kills));
+            var s = new Soldier
+            {
+                Id = id, Nation = n.Id, Army = a.Id, Slot = k, Enlisted = v?.Enlisted ?? Year, X = a.Fx + ox, Y = a.Fy + oy,
+                MaxHp = vhp, Hp = vhp, Atk = atk, Name = v?.Name ?? SoldierName(n, id), Kills = v?.Kills ?? 0,
+            };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             a.Soldiers.Add(s);
             Soldiers.Add(s);
         }
         return a;
+    }
+
+    public static int RankFor(int kills) => kills >= 15 ? 3 : kills >= 8 ? 2 : kills >= 3 ? 1 : 0;
+
+    /// <summary>A soldier's name from its race's syllables and its number: stable, and it uses no randomness.</summary>
+    string SoldierName(Nation n, int id)
+    {
+        var syl = RaceOf(n).Syllables;
+        uint h = (uint)(id + 1) * 2654435761u, len = (uint)syl.Length;
+        uint a = (h >> 7) % len, b = (a + 1 + (h >> 15) % Math.Max(1, len - 1)) % len;
+        string name = syl[a] + syl[b];
+        return (h >> 23) % 3 == 0 ? name + syl[(h >> 25) % len] : name;
+    }
+
+    /// <summary>Rising a rank: second wind, a cheer on screen, and a line in the chronicle for a legend.</summary>
+    void Promote(Soldier s, Soldier victim)
+    {
+        s.Hp = Math.Min(s.Hp + s.MaxHp * 0.5f, s.MaxHp * (1 + 0.1f * s.Rank));
+        Cues.Add(new VisualCue(CueKind.Promoted, (int)s.X, (int)s.Y, NationA: s.Nation, Size: s.Rank, Fx: s.X, Fy: s.Y));
+        if (s.Rank == 3)
+            Emit(EventType.LegendSoldier, 1, Nations[s.Nation], person: s.Name, count: s.Kills, war: WarBetween(s.Nation, victim.Nation)?.Name ?? "");
+    }
+
+    /// <summary>Soldiers with kills to their name join their nation's veteran pool when they come home.</summary>
+    void Retire(Nation n, IEnumerable<Soldier> men)
+    {
+        foreach (var s in men)
+            if (!s.Fell && s.Kills >= 3) n.Veterans.Add(new Veteran(s.Id, s.Name, s.Kills, s.Enlisted));
+        if (n.Veterans.Count > 40)
+        {
+            var keep = n.Veterans.OrderByDescending(v => v.Kills).ThenBy(v => v.Id).Take(40).ToList();
+            n.Veterans.Clear();
+            n.Veterans.AddRange(keep);
+        }
     }
 
     /// <summary>Soldiers strike harder with a forge in the nation and with weapon technologies.</summary>
@@ -69,7 +114,8 @@ public sealed partial class World
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = WallSpot(k, count);
-            var s = new Soldier { Id = nextSoldierId++, Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
+            int sid = nextSoldierId++;
+            var s = new Soldier { Id = sid, Name = SoldierName(Nations[c.Nation], sid), Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             list.Add(s);
@@ -88,6 +134,7 @@ public sealed partial class World
     {
         if (!garrisons.Remove(c.Id, out var list)) return;
         c.Garrison = list.Where(s => !s.Dead).Sum(s => (double)s.Hp);
+        Retire(Nations[c.Nation], list);
         foreach (var s in list) s.Dead = true;
         Soldiers.RemoveAll(s => s.Dead);
     }
@@ -234,7 +281,7 @@ public sealed partial class World
     void Strike(Soldier s, Soldier foe, Army? army)
     {
         int tile = Idx(Math.Clamp((int)s.X, 0, W - 1), Math.Clamp((int)s.Y, 0, H - 1));
-        float dmg = s.Atk * (float)RaceOf(Nations[s.Nation]).TerrainMod[Terr[tile]] * (Owner[tile] == s.Nation ? 1.1f : 1f) * (0.6f + (float)Rng.NextDouble() * 0.8f);
+        float dmg = s.Atk * (1 + 0.1f * s.Rank) * (float)RaceOf(Nations[s.Nation]).TerrainMod[Terr[tile]] * (Owner[tile] == s.Nation ? 1.1f : 1f) * (0.6f + (float)Rng.NextDouble() * 0.8f);
         if (foe.City >= 0 && CityById(foe.City) is { } walls) dmg /= (float)WallBonus(walls, s.Nation);
         if (foe.Army >= 0 && armyById.TryGetValue(foe.Army, out var held) && held.State == ArmyState.Defend) dmg /= 1.25f; // dug in
         foe.Hp -= dmg;
@@ -248,7 +295,9 @@ public sealed partial class World
     {
         victim.Dead = true;
         victim.Fell = true;
+        int before = killer.Rank;
         killer.Kills++;
+        if (killer.Rank > before) Promote(killer, victim);
         Cues.Add(new VisualCue(CueKind.Death, (int)victim.X, (int)victim.Y, NationA: victim.Nation, NationB: killer.Nation, Fx: victim.X, Fy: victim.Y, FacesLeft: victim.FacesLeft));
         var w = WarBetween(victim.Nation, killer.Nation);
         if (w != null) w.Dead += victim.MaxHp * 10;

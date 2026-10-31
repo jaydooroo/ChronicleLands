@@ -55,6 +55,8 @@ public sealed class Nation
     public HashSet<StructureKind> Unlocked { get; } = [];
     /// <summary>How many kit upgrades it has learned, 0 to 3: the soldiers' gear tier.</summary>
     public int GearTier { get; set; }
+    /// <summary>Veterans home from earlier wars; the next army raised takes them along.</summary>
+    public List<Veteran> Veterans { get; } = [];
     public int Gov { get; set; }
     public double Glory { get; set; }
     public int LastWar { get; set; }
@@ -196,7 +198,14 @@ public sealed class Soldier
     public int Kills { get; set; }
     /// <summary>True if it was killed, rather than going home with its army or stepping down from the walls.</summary>
     public bool Fell { get; set; }
+    /// <summary>Its name, made from its race's syllables; a veteran keeps it from war to war.</summary>
+    public string Name { get; init; } = "";
+    /// <summary>0 recruit, 1 숙련병 (3 kills), 2 정예병 (8), 3 전설 (15): each rank strikes 10% harder.</summary>
+    public int Rank => World.RankFor(Kills);
 }
+
+/// <summary>A soldier who came home from a war with kills to their name, waiting in their nation's pool to march again.</summary>
+public sealed record Veteran(int Id, string Name, int Kills, int Enlisted);
 
 public sealed class Person
 {

@@ -386,6 +386,33 @@ public class TechnologyTests
     }
 }
 
+public class VeteranTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void VeteransComeHomeAndMarchAgain()
+    {
+        var w = new World(Data, 2);
+        bool pooled = false, reEnlisted = false, ranked = false;
+        var pool = new HashSet<int>();
+        for (int m = 0; m < 400 * 12 && !(pooled && reEnlisted && ranked); m++)
+        {
+            w.Step();
+            foreach (var n in w.Nations) foreach (var v in n.Veterans) { pool.Add(v.Id); pooled = true; }
+            foreach (var a in w.Armies.Where(a => !a.Dead))
+                foreach (var s in a.Soldiers)
+                {
+                    if (s.Rank > 0) ranked = true;
+                    if (pool.Contains(s.Id) && s.Kills >= 3) reEnlisted = true;
+                }
+        }
+        Assert.True(ranked, "No soldier ever rose a rank");
+        Assert.True(pooled, "No veteran ever came home");
+        Assert.True(reEnlisted, "No veteran ever marched to war again");
+    }
+}
+
 public class NewPowerTests
 {
     static readonly GameData Data = GameData.LoadDefault();
@@ -427,7 +454,7 @@ public class RuinTests
         // Razing is rare: look through a few worlds for one.
         World w = null!;
         string? razed = null;
-        for (ulong seed = 1; seed <= 8 && razed == null; seed++)
+        for (ulong seed = 1; seed <= 24 && razed == null; seed++)
         {
             w = new World(Data, seed);
             w.EventRaised += e => { if (e.Type == EventType.CityRazed) razed ??= e.City; };

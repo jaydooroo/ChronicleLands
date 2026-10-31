@@ -79,6 +79,7 @@ public static class EventText
             EventType.GodHero => $"하늘이 {A}에 영웅 {J(e.Person, "을", "를")} 내려 보냈다. 그가 이끄는 군대는 기세가 꺾이지 않는다.",
             EventType.GodSmite => $"{(e.City.Length > 0 ? e.City + " 근처에" : "황야에")} 신의 번개가 떨어져 {A}의 병사 {e.Count}명이 쓰러졌다.",
             EventType.GodQuake => $"{e.City} 일대에 대지진이 일어났다. 도시 {e.Count}곳의 성벽과 건물이 무너졌다.",
+            EventType.LegendSoldier => $"{A}의 병사 {J(e.Person, "이", "가")} 적 {e.Count}명을 쓰러뜨려 전설이 되었다{(e.War.Length > 0 ? $" ({e.War})" : "")}.",
             EventType.CallToArms => $"{Aj("이", "가")} 동맹국 {e.Text}의 부름에 응해 {B}에 맞서 {e.War}에 참전했다.",
             _ => e.Type.ToString(),
         };

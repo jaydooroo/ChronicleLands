@@ -84,6 +84,7 @@ public partial class Hud : Control
         "• [b]공성[/b]: 도시마다 [b]수비대[/b]가 있습니다(인구·시대·수도일수록 많음, 평화 시 천천히 다시 채워짐). 적이 도시에 닿으면 수비대가 성벽에 나와 맞서 싸우고, 도시 아래에 남은 수비대 수가 표시됩니다. [b]마지막 수비병이 쓰러지면 함락[/b]됩니다. 성벽 위 병사는 잘 죽지 않고, 산 위 도시(특히 바위족 요새)는 훨씬 단단합니다. 공격군이 너무 약해지면 포위를 풉니다.\n" +
         "• [b]바다[/b]: 군대는 [b]항구[/b]가 있는 나라만 바다를 건널 수 있습니다(얕은 바다는 4시대, 먼바다는 6시대부터). 바다에서는 병사들이 배에 올라 함대로 항해합니다. 배는 시대에 따라 노 젓는 배 → 범선 → 증기선(실반은 빛나는 잎 돛배, 엄니족은 철갑 전투선)으로 바뀌고, 상인과 개척민도 배로 바다를 건너 식민지를 세웁니다.\n" +
         "• [b]약탈과 폐허[/b]: 함락된 도시는 한동안 불길과 연기에 휩싸입니다. 대이동 중인 엄니족 무리는 작은 도시를 불태워 [b]폐허[/b]로 만들기도 합니다. 폐허에서는 연기가 오르고, 누군가 그 자리에 새 도시를 세울 때까지 남아 있습니다.\n" +
+        "• [b]베테랑[/b]: 적을 쓰러뜨린 병사는 계급이 오릅니다. 3명이면 [b]숙련병[/b](은빛 갈매기 하나), 8명이면 [b]정예병[/b](둘), 15명이면 [b]전설[/b](금별). 계급마다 공격력 +10%, 오를 때 체력이 회복됩니다. 살아서 귀환한 베테랑은 나라의 베테랑 명단에 남았다가 다음 전쟁에 다시 출정합니다.\n" +
         "• [b]전사[/b]: 쓰러진 병사는 잠시 누워 있다가 사라집니다. 전사자는 연대기의 전쟁 기록에 쌓입니다.\n" +
         "• [b]전쟁 점수[/b]: 승리한 전투, 함락, 목표를 오래 쥐고 있는 것이 점수를 올리고, 시간은 방어 측 편입니다. 국가 정보 창에서 점수 막대를 볼 수 있습니다.\n" +
         "• [b]조약[/b]: 점수가 한쪽으로 기울면 조약으로 끝납니다. 공격 측 승리는 [b]목표 도시 할양과 10년 조공[/b], 방어 측 승리는 [b]점령지 반환과 5년 배상[/b], 오래 교착되면 [b]현상 유지[/b]. 이후 20년 휴전과 15년 평화가 이어지고, 군대는 초록 점선을 따라 귀환합니다.\n" +
@@ -539,6 +540,12 @@ public partial class Hud : Control
         var built = n.Cities.SelectMany(c => c.Structures).GroupBy(st => st.Kind).OrderBy(g => g.Key)
             .Select(g => $"{World.StructureInfo(g.Key).Name} {g.Count()}").ToList();
         sb.AppendLine($"{Muted("건물")} {(built.Count > 0 ? string.Join(", ", built) : "없음")}");
+        if (n.Veterans.Count > 0)
+        {
+            var best = n.Veterans.MaxBy(v => v.Kills)!;
+            int legends = n.Veterans.Count(v => World.RankFor(v.Kills) == 3);
+            sb.AppendLine($"{Muted("베테랑")} {n.Veterans.Count}명{(legends > 0 ? $" (전설 {legends})" : "")} {Muted($"· 최고 {best.Name}, 적 {best.Kills}명")}");
+        }
         if (n.MobilizeTarget >= 0)
             sb.AppendLine($"[color=#e8c45a]{N(world.Nations[n.MobilizeTarget])} 국경에 군대 집결 중 ({n.MobilizeUntil}년 결정)[/color]");
         if (n.TributeTo >= 0 && n.TributeUntil > world.Year)
@@ -659,15 +666,7 @@ public partial class Hud : Control
         _ => $"{world.CityById(a.Target)?.Name}(으)로 행군 중",
     };
 
-    /// <summary>A soldier's name, made from its race's syllables and its number, so it never changes.</summary>
-    string SoldierName(Soldier s)
-    {
-        var syl = world.RaceOf(world.Nations[s.Nation]).Syllables;
-        uint h = (uint)(s.Id + 1) * 2654435761u, len = (uint)syl.Length;
-        uint a = (h >> 7) % len, b = (a + 1 + (h >> 15) % (len - 1)) % len; // two different syllables
-        string name = syl[a] + syl[b];
-        return (h >> 23) % 3 == 0 ? name + syl[(h >> 25) % len] : name;
-    }
+    public static string RankName(int rank) => rank switch { 1 => "숙련병", 2 => "정예병", 3 => "전설", _ => "신병" };
 
     /// <summary>One soldier up close: who they are, what they carry, how hurt they are, their tally and their army's orders.</summary>
     string SoldierView(Soldier s)
@@ -677,7 +676,7 @@ public partial class Hud : Control
         bool general = army != null && army.General >= 0 && army.Soldiers.Count > 0 && army.Soldiers[0] == s;
         var person = general ? world.People[army!.General] : null;
         var sb = new StringBuilder();
-        string title = person != null ? $"장군 {person.Name}" : s.City >= 0 ? $"수비병 {SoldierName(s)}" : $"병사 {SoldierName(s)}";
+        string title = person != null ? $"장군 {person.Name}" : s.City >= 0 ? $"수비병 {s.Name}" : $"병사 {s.Name}";
         sb.AppendLine($"[font_size=18][b]{Escape(title)}[/b][/font_size]");
         sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {world.EraName(n)}")}");
         sb.AppendLine($"{Muted("장비")} {GearName(world.RaceOf(n).Key, n.GearTier)}");
@@ -692,8 +691,10 @@ public partial class Hud : Control
         }
         int hp = (int)Math.Clamp(s.Hp / s.MaxHp * 100, 0, 100);
         sb.AppendLine($"{Muted("체력")} {Bar(hp, hp > 50 ? Palette.Peace : Palette.War)} {hp}%");
-        sb.AppendLine($"{Muted("쓰러뜨린 적")} {s.Kills}명");
-        if (s.Target is { Dead: false } foe) sb.AppendLine($"{Muted("싸우는 상대")} {N(world.Nations[foe.Nation])}의 {(foe.City >= 0 ? "수비병" : "병사")} {SoldierName(foe)}");
+        sb.AppendLine($"{Muted("쓰러뜨린 적")} {s.Kills}명   {Muted("계급")} {RankName(s.Rank)}{(s.Rank > 0 ? Muted($" (공격 +{s.Rank * 10}%)") : "")}");
+        int nextAt = s.Rank switch { 0 => 3, 1 => 8, 2 => 15, _ => 0 };
+        if (nextAt > 0) sb.AppendLine(Muted($"  {RankName(s.Rank + 1)}까지 {nextAt - s.Kills}명 더"));
+        if (s.Target is { Dead: false } foe) sb.AppendLine($"{Muted("싸우는 상대")} {N(world.Nations[foe.Nation])}의 {(foe.City >= 0 ? "수비병" : "병사")} {foe.Name}");
         if (person != null) sb.AppendLine($"{Muted("공적")} {person.Deeds}{(person.Famous ? " · 명장" : "")}");
 
         sb.AppendLine();

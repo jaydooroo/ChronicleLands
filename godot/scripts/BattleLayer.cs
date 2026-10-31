@@ -18,6 +18,9 @@ public partial class BattleLayer : Node2D
 
     sealed record Rout(Vector2 Pos, int Winner, double Start);
 
+    /// <summary>A soldier rising a rank: its new title floats up from it.</summary>
+    sealed record Promotion(Vector2 Pos, int Rank, double Start);
+
     /// <summary>A lightning strike: a jagged bolt from the sky, a flash, a scorch mark.</summary>
     sealed record Bolt(Vector2 Pos, Vector2[] Path, double Start);
 
@@ -33,12 +36,18 @@ public partial class BattleLayer : Node2D
         float t = (float)(now - r.Start);
         float alpha = Mathf.Clamp(1 - (t - 1.4f) / 0.8f, 0, 1);
         return new Floater(r.Pos - new Vector2(0, MapView.TS * (1.4f + t * 0.5f)), "격파!", Palette.Of(World.Nations[r.Winner]).Lightened(0.35f), alpha);
-    }).Where(f => f.Alpha > 0);
+    }).Concat(promotions.Select(p =>
+    {
+        float t = (float)(now - p.Start);
+        float alpha = Mathf.Clamp(1 - (t - 1.0f) / 0.6f, 0, 1);
+        return new Floater(p.Pos - new Vector2(0, MapView.TS * (0.6f + t * 0.4f)), Hud.RankName(p.Rank) + "!", p.Rank == 3 ? Palette.Gold : new Color("e2e6ea"), alpha);
+    })).Where(f => f.Alpha > 0);
 
     readonly List<Arrow> arrows = [];
     readonly List<Faller> fallers = [];
     readonly List<Rout> routs = [];
     readonly List<Bolt> bolts = [];
+    readonly List<Promotion> promotions = [];
     readonly Dictionary<int, double> lastVolley = [];
     readonly Random rng = new();
     double now;
@@ -49,6 +58,7 @@ public partial class BattleLayer : Node2D
         fallers.Clear();
         routs.Clear();
         bolts.Clear();
+        promotions.Clear();
         lastVolley.Clear();
     }
 
@@ -63,6 +73,9 @@ public partial class BattleLayer : Node2D
                 break;
             case CueKind.Battle when cue.NationA >= 0:
                 routs.Add(new Rout(new Vector2(cue.Fx, cue.Fy) * MapView.TS, cue.NationA, now));
+                break;
+            case CueKind.Promoted when promotions.Count < 40:
+                promotions.Add(new Promotion(new Vector2(cue.Fx, cue.Fy) * MapView.TS, (int)cue.Size, now));
                 break;
             case CueKind.Lightning:
             {
@@ -104,6 +117,7 @@ public partial class BattleLayer : Node2D
         fallers.RemoveAll(f => now - f.Start > 3);
         routs.RemoveAll(r => now - r.Start > 2.4);
         bolts.RemoveAll(b => now - b.Start > 3);
+        promotions.RemoveAll(p => now - p.Start > 1.6);
     }
 
     public override void _Draw()

@@ -412,6 +412,27 @@ public partial class MapView : Node2D
             bool retreating = army?.State == ArmyState.Retreat;
             var col = Palette.Of(n);
             Sprites.Draw(this, Sprites.Person(n.Race, role, frame, n.GearTier), foot, q, retreating ? col.Darkened(0.35f) : col, retreating ? 0.85f : 1f, flip: sd.FacesLeft);
+            // Rank badges: one or two silver chevrons, a gold star for a legend.
+            if (sd.Rank > 0 && s >= 9)
+            {
+                var top = foot - new Vector2(0, Sprites.Villager(n.Race).Height * q + 3.5f * q);
+                if (sd.Rank == 3)
+                {
+                    var star = new Vector2[10];
+                    for (int k = 0; k < 10; k++)
+                    {
+                        float ang = -Mathf.Pi / 2 + k * Mathf.Pi / 5, rr = (k % 2 == 1 ? 0.45f : 1f) * 2.2f * q;
+                        star[k] = top + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rr;
+                    }
+                    DrawColoredPolygon(star, Palette.Gold);
+                }
+                else
+                    for (int k = 0; k < sd.Rank; k++)
+                    {
+                        var c = top + new Vector2(0, k * 1.6f * q);
+                        DrawPolyline([c + new Vector2(-1.8f * q, -0.9f * q), c, c + new Vector2(1.8f * q, -0.9f * q)], new Color("e2e6ea"), Math.Max(px, 0.9f * q));
+                    }
+            }
             // A thin health bar over a wounded soldier.
             if (sd.Hp < sd.MaxHp * 0.98f && s >= 10)
             {

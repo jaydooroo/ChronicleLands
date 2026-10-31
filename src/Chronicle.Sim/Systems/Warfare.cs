@@ -212,7 +212,7 @@ public sealed partial class World
                     // Walking home; on arrival the soldiers rejoin the city.
                     var home = CityById(a.Home);
                     if (home == null || home.Nation != a.Nation) { SendHome(a, a.State); if (a.Dead) continue; home = CityById(a.Home)!; }
-                    if (AtPathEnd(a)) { home.Pop += a.Str * 0.06; a.Dead = true; }
+                    if (AtPathEnd(a)) { home.Pop += a.Str * 0.06; Retire(Nations[a.Nation], a.Soldiers); a.Dead = true; }
                     continue;
                 }
                 case ArmyState.Muster:
