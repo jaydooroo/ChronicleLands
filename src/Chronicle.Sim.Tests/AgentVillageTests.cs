@@ -76,3 +76,42 @@ public class AgentWorldTests
         Assert.True(w.Agents.Count(a => !a.Dead && a.Hunger >= 1) < people / 50, "too many starving");
     }
 }
+
+public class AgentWarTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void SoldiersAreVillagersWhoFallForGoodOrComeHome()
+    {
+        var w = new World(Data, 7, new WorldOptions(Agents: true));
+        w.AdvanceYears(150);
+        // Set the two biggest peoples at war and let it run.
+        var big = w.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
+        var (a, b) = (big[0], big[1]);
+        var ca = w.CityById(a.Capital)!;
+        var cb = w.CityById(b.Capital)!;
+        int before = w.Agents.Count(x => !x.Dead);
+        Assert.True(w.Apply(GodPower.War, ca.X, ca.Y, x2: cb.X, y2: cb.Y).Ok);
+        bool sawSoldiers = false;
+        for (int m = 0; m < 12 * 15; m++)
+        {
+            w.Step();
+            foreach (var s in w.Soldiers.Where(s => !s.Dead && s.Person != null))
+            {
+                sawSoldiers = true;
+                Assert.Equal(Doing.War, s.Person!.Doing);
+                Assert.Same(s, s.Person.Soldier);
+            }
+        }
+        Assert.True(sawSoldiers, "nobody was called up");
+        // Anyone still marked as at war has a living figure on the field; the rest are back in a town of their people.
+        foreach (var p in w.Agents.Where(x => !x.Dead))
+        {
+            if (p.Doing == Doing.War) Assert.True(p.Soldier is { Dead: false });
+            else Assert.NotNull(w.CityById(p.City));
+        }
+        Assert.True(w.WarRecords.Count > 0 || w.Wars.Count > 0);
+        Assert.True(before > 0);
+    }
+}

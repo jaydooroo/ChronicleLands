@@ -9,7 +9,8 @@ public sealed record WorldOptions(bool Agents = false, bool Sandbox = false);
 public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher }
 
 /// <summary>What a person is about: the errand they are walking to, or the work they are doing there.</summary>
-public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle }
+/// <see cref="War"/>: away as a soldier; the battle code moves them and they rejoin a town when they come back.
+public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle, War }
 
 public enum BuildingKind : byte { Stockpile, House, Farm }
 
@@ -61,6 +62,9 @@ public sealed class Agent
     /// <summary>Months they have been ill with plague (0 when well), and the round until which they cannot catch it again.</summary>
     public byte Sick;
     public long ImmuneUntil;
+    /// <summary>The figure they are on the battlefield while at war, and the enemies they have struck down in all their wars.</summary>
+    public Soldier? Soldier;
+    public int Kills;
     public readonly List<int> Path = [];
     public int PathAt;
     public bool Dead;

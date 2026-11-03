@@ -139,11 +139,16 @@ public sealed partial class World
     {
         if (Options.Agents)
         {
-            // Lived-in towns grow, build and feed themselves; for now the nations only research, claim land and crown leaders.
+            // Lived-in towns grow, build and feed themselves; the nations research, claim land, make friends and war.
             ComputeStats();
             Research();
             Expand();
+            AllianceDiplomacy();
+            Diplomacy();
+            RaiseArmies();
+            Rebellions();
             Leaders();
+            CollapseCheck();
             ComputeStats();
             TrackPeaks();
             if (Year % 10 == 0) TakeSnapshot();

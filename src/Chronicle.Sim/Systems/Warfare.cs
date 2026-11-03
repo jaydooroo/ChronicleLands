@@ -181,8 +181,8 @@ public sealed partial class World
                 double str = src.Pop * 0.25 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (horde ? 1.3 : 1) * (src.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(n, "hp"));
                 src.Pop *= 0.88;
                 int general = Rng.Chance(0.3) ? AddPerson(GenName(n.Race, 2), "장군", n.Id) : -1;
-                var army = NewArmy(n, enemy.Id, src, str, ArmyState.March, general);
-                bool ok = side == w.A ? OrderAttack(army) : OrderDefend(army);
+                var army = NewArmy(n, enemy.Id, src, str, ArmyState.March, general, conscript: horde ? 0.4 : 0.3);
+                bool ok = army.Soldiers.Count > 0 && (side == w.A ? OrderAttack(army) : OrderDefend(army));
                 if (!ok)
                 {
                     src.Pop += str * 0.06;
@@ -334,6 +334,7 @@ public sealed partial class World
         if (CityById(conqueror.Capital) is { } home) home.Pop += c.Pop * 0.3;
         foreach (var st in c.Structures) structureTiles.Remove(Idx(st.X, st.Y));
         garrisons.Remove(c.Id);
+        ClearTown(c);
         Cities.Remove(c);
         cityById.Remove(c.Id);
         CityAt[Idx(c.X, c.Y)] = -1;
@@ -371,7 +372,7 @@ public sealed partial class World
         if (w != null)
         {
             w.Captures[conqueror.Id == w.A ? 0 : 1]++;
-            w.Dead += c.Pop * 50 * 0.02; // townsfolk lost in the sack
+            w.Dead += Options.Agents ? Sack(c) : c.Pop * 50 * 0.02; // townsfolk lost in the sack
             if (conqueror.Id == w.A && old.Id == w.B) w.Taken.Add(c.Id);
         }
         AddScore(root, conqueror.Id, root != null && root.Goals.Contains(c.Id) ? 25 : 10);

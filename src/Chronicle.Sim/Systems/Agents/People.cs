@@ -41,6 +41,7 @@ public sealed partial class World
         foreach (var a in Agents)
         {
             if (a.Dead) continue;
+            if (a.Doing == Doing.War) { SoldiersRound(a); continue; }
             a.Hunger += HungerPerRound;
             if (a.Hunger >= Starving)
             {

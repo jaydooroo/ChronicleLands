@@ -23,36 +23,45 @@ public sealed partial class World
     readonly Dictionary<int, List<Soldier>> garrisons = [];
     readonly Dictionary<int, Army> armyById = [];
 
-    /// <summary>A new army of figures standing at <paramref name="src"/>.</summary>
-    Army NewArmy(Nation n, int enemy, City src, double str, ArmyState state, int general)
+    /// <summary>
+    /// A new army of figures standing at <paramref name="src"/>. In a world of individual people,
+    /// <paramref name="conscript"/> is the share of the town's grown men and women called up, each one a soldier.
+    /// </summary>
+    Army NewArmy(Nation n, int enemy, City src, double str, ArmyState state, int general, double conscript = 0)
     {
+        var recruits = Options.Agents && conscript > 0 ? Conscripts(src, conscript) : null;
+        if (recruits != null) str = recruits.Count * PersonHp(n);
         var a = new Army
         {
             Id = nextArmyId++, Nation = n.Id, Enemy = enemy, X = src.X, Y = src.Y, PrevX = src.X, PrevY = src.Y,
             Fx = src.X + 0.5f, Fy = src.Y + 0.5f, PrevFx = src.X + 0.5f, PrevFy = src.Y + 0.5f,
             Str = str, InitialStr = str, Path = [Idx(src.X, src.Y)], Target = -1, Home = src.Id, State = state, General = general,
         };
-        int count = Math.Clamp((int)Math.Round(str / SoldierStr), 1, MaxArmySoldiers);
+        int count = recruits?.Count ?? Math.Clamp((int)Math.Round(str / SoldierStr), 1, MaxArmySoldiers);
+        if (count == 0) return a;
         float hp = (float)(str / count), atk = hp * AtkShare * Forged(n);
         // Up to a third of the ranks are veterans of earlier wars, the most battle-hardened first.
         n.Veterans.RemoveAll(v => Year - v.Enlisted > 40); // too old to march
-        var vets = n.Veterans.OrderByDescending(v => v.Kills).ThenBy(v => v.Id).Take(count / 3).ToList();
+        var vets = recruits != null ? [] : n.Veterans.OrderByDescending(v => v.Kills).ThenBy(v => v.Id).Take(count / 3).ToList();
         foreach (var v in vets) n.Veterans.Remove(v);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = FormationOffset(k, count);
             var v = k < vets.Count ? vets[k] : null;
+            var person = recruits?[k];
             int id = v?.Id ?? nextSoldierId++;
-            float vhp = v == null ? hp : hp * (1 + 0.1f * RankFor(v.Kills));
+            int kills = person?.Kills ?? v?.Kills ?? 0;
+            float vhp = kills == 0 ? hp : hp * (1 + 0.1f * RankFor(kills));
             var s = new Soldier
             {
                 Id = id, Nation = n.Id, Army = a.Id, Slot = k, Enlisted = v?.Enlisted ?? Year, X = a.Fx + ox, Y = a.Fy + oy,
-                MaxHp = vhp, Hp = vhp, Atk = atk, Name = v?.Name ?? SoldierName(n, id), Kills = v?.Kills ?? 0,
+                MaxHp = vhp, Hp = vhp, Atk = atk, Name = person?.Name ?? v?.Name ?? SoldierName(n, id), Kills = kills, Person = person,
             };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             a.Soldiers.Add(s);
             Soldiers.Add(s);
+            if (person != null) TakeUpArms(person, s);
         }
         return a;
     }
@@ -82,7 +91,7 @@ public sealed partial class World
     void Retire(Nation n, IEnumerable<Soldier> men)
     {
         foreach (var s in men)
-            if (!s.Fell && s.Kills >= 3) n.Veterans.Add(new Veteran(s.Id, s.Name, s.Kills, s.Enlisted));
+            if (!s.Fell && s.Kills >= 3 && s.Person == null) n.Veterans.Add(new Veteran(s.Id, s.Name, s.Kills, s.Enlisted));
         if (n.Veterans.Count > 40)
         {
             var keep = n.Veterans.OrderByDescending(v => v.Kills).ThenBy(v => v.Id).Take(40).ToList();
@@ -108,18 +117,27 @@ public sealed partial class World
         if (c.Garrison < 0) c.Garrison = GarrisonCap(c);
         var list = new List<Soldier>();
         garrisons[c.Id] = list;
-        if (c.Garrison < 0.5) return;
-        int count = Math.Clamp((int)Math.Round(c.Garrison / SoldierStr), 1, MaxGarrisonSoldiers);
-        float hp = (float)(c.Garrison / count), atk = hp * AtkShare * Forged(Nations[c.Nation]);
+        // With individual people the townsfolk themselves take to the walls.
+        var defenders = Options.Agents ? Conscripts(c, WallShare(c)) : null;
+        if (defenders == null && c.Garrison < 0.5) return;
+        int count = defenders?.Count ?? Math.Clamp((int)Math.Round(c.Garrison / SoldierStr), 1, MaxGarrisonSoldiers);
+        if (count == 0) return;
+        float hp = defenders != null ? (float)PersonHp(Nations[c.Nation]) : (float)(c.Garrison / count), atk = hp * AtkShare * Forged(Nations[c.Nation]);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = WallSpot(k, count);
             int sid = nextSoldierId++;
-            var s = new Soldier { Id = sid, Name = SoldierName(Nations[c.Nation], sid), Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year, X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk };
+            var person = defenders?[k];
+            var s = new Soldier
+            {
+                Id = sid, Name = person?.Name ?? SoldierName(Nations[c.Nation], sid), Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year,
+                X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk, Person = person, Kills = person?.Kills ?? 0,
+            };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             list.Add(s);
             Soldiers.Add(s);
+            if (person != null) TakeUpArms(person, s);
         }
     }
 
@@ -300,7 +318,7 @@ public sealed partial class World
         if (killer.Rank > before) Promote(killer, victim);
         Cues.Add(new VisualCue(CueKind.Death, (int)victim.X, (int)victim.Y, NationA: victim.Nation, NationB: killer.Nation, Fx: victim.X, Fy: victim.Y, FacesLeft: victim.FacesLeft));
         var w = WarBetween(victim.Nation, killer.Nation);
-        if (w != null) w.Dead += victim.MaxHp * 10;
+        if (w != null) w.Dead += victim.Person != null ? 1 : victim.MaxHp * 10; // a person, or the fifty a figure stands for
         if (victim.Army >= 0 && killer.Army >= 0 && armyById.TryGetValue(victim.Army, out var va) && armyById.TryGetValue(killer.Army, out var ka))
             AddScore(RootWar(killer.Nation, victim.Nation), killer.Nation, victim.MaxHp / Math.Max(40, va.InitialStr + ka.InitialStr) * 30);
     }

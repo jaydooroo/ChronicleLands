@@ -588,7 +588,7 @@ public partial class UnitLayer : Node2D
         visible.Clear();
         foreach (var a in world.Agents)
         {
-            if (a.Dead) continue;
+            if (a.Dead || a.Doing == Doing.War) continue; // soldiers are drawn by the battle layer
             var pos = shown.GetValueOrDefault(a.Id, new Vector2(a.X, a.Y));
             if (area.HasPoint(pos * MapView.TS)) visible.Add((a, pos));
         }

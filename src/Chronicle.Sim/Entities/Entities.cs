@@ -210,6 +210,8 @@ public sealed class Soldier
     public bool Dead { get; set; }
     /// <summary>The year it took up arms, and how many enemies it has struck down since.</summary>
     public int Enlisted { get; init; }
+    /// <summary>The villager under arms, in a world of individual people; null for a figure standing for many.</summary>
+    public Agent? Person { get; init; }
     public int Kills { get; set; }
     /// <summary>True if it was killed, rather than going home with its army or stepping down from the walls.</summary>
     public bool Fell { get; set; }

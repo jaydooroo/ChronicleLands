@@ -165,7 +165,9 @@ public sealed partial class World
         var byCity = new Dictionary<int, List<Agent>>();
         foreach (var a in Agents)
         {
-            if (a.Dead || a.Doing == Doing.Settle) continue;
+            if (a.Dead || a.Doing is Doing.Settle or Doing.War) continue;
+            // A town that changed hands (conquest, treaty, revolt) takes its people with it.
+            if (CityById(a.City) is { } town && town.Nation != a.Nation) a.Nation = town.Nation;
             if (!byCity.TryGetValue(a.City, out var list)) byCity[a.City] = list = [];
             list.Add(a);
         }
@@ -240,6 +242,7 @@ public sealed partial class World
         c.Pop = pop;
         c.Cap = beds;
         var grown = people.Where(a => AgeOf(a) >= AdultAge).ToList();
+        if (c.SiegeTick >= Tick - 1) { AssignJobs(c, grown, farms, sites, monthsOfFood, pop); return; } // nobody leaves a town under siege
         if (pop >= SettleFrom && (c.LandFull || pop >= CrowdedTown) && c.SettlersOut < RoundCount && Rng.Chance(0.2))
             SendSettlers(c, n, grown);
         AssignJobs(c, grown.Where(a => a.Doing != Doing.Settle).ToList(), farms, sites, monthsOfFood, pop);
@@ -403,12 +406,8 @@ public sealed partial class World
         Emit(EventType.Abandoned, 1, n, city: c.Name);
         Ruins.Add(new Ruin(c.X, c.Y, c.Name, n.Race, Year, ""));
         foreach (int id in c.Buildings)
-        {
-            var b = Buildings[id];
-            b.Gone = true;
-            BuildingAt[Idx(b.X, b.Y)] = -1;
-            if (Owner[Idx(b.X, b.Y)] == n.Id) Owner[Idx(b.X, b.Y)] = -1;
-        }
+            if (Owner[Idx(Buildings[id].X, Buildings[id].Y)] == n.Id) Owner[Idx(Buildings[id].X, Buildings[id].Y)] = -1;
+        ClearTown(c);
         if (Cities.Count(o => o.Nation == n.Id) > 1)
             for (int i = 0; i < N; i++)
                 if (Owner[i] == n.Id && NearestCity(i % W, i / W) == c) Owner[i] = -1;
