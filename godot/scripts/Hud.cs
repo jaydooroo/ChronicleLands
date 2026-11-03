@@ -48,7 +48,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, soundButton = null!, slowButton = null!, musicButton = null!;
+    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, tabPerson = null!, soundButton = null!, slowButton = null!, musicButton = null!, peopleButton = null!;
     Label slowLabel = null!, skyLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
@@ -232,6 +232,13 @@ public partial class Hud : Control
         AddButton(row, "여기까지의 역사", OpenHistory);
         AddButton(row, "저장", () => Flash(Main.Save()));
         AddButton(row, "불러오기", () => Flash(Main.Load()));
+        peopleButton = new Button
+        {
+            Text = "개인 단위 끔", FocusMode = FocusModeEnum.None,
+            TooltipText = "켜면 다음 새 세계부터 모든 사람이 한 명 한 명 살아갑니다. 농사짓고, 집을 짓고, 이주하고, 직접 싸웁니다.",
+        };
+        peopleButton.Pressed += () => { Main.TogglePeopleMode(); Refresh(); };
+        row.AddChild(peopleButton);
         AddButton(row, "새 세계", () => Main.NewWorld());
     }
 
@@ -261,11 +268,14 @@ public partial class Hud : Control
         tabCity.Pressed += () => { detailTab = "city"; Refresh(); };
         tabUnit = new Button { Text = "병사", ToggleMode = true, FocusMode = FocusModeEnum.None, Visible = false };
         tabUnit.Pressed += () => { detailTab = "unit"; Refresh(); };
+        tabPerson = new Button { Text = "사람", ToggleMode = true, FocusMode = FocusModeEnum.None, Visible = false };
+        tabPerson.Pressed += () => { detailTab = "person"; Refresh(); };
         tabs.AddChild(tabNow);
         tabs.AddChild(tabHistory);
         tabs.AddChild(tabTech);
         tabs.AddChild(tabCity);
         tabs.AddChild(tabUnit);
+        tabs.AddChild(tabPerson);
         col.AddChild(tabs);
 
         detail = MakeRich(300, false);
@@ -368,7 +378,7 @@ public partial class Hud : Control
     /// <summary>Back to the nation's own tabs once nothing on the map is picked.</summary>
     public void LeaveDetailTabs()
     {
-        if (detailTab is "city" or "unit") detailTab = "now";
+        if (detailTab is "city" or "unit" or "person") detailTab = "now";
     }
 
     /// <summary>Opens a tab of the nation panel: now, hist, tech, city or unit.</summary>
@@ -452,6 +462,7 @@ public partial class Hud : Control
         soundButton.Text = Main.SoundOn ? "소리 켬" : "소리 끔";
         musicButton.Text = Main.MusicOn ? "음악 켬" : "음악 끔";
         slowButton.Text = Main.BattleSlowMo ? "전투 슬로 켬" : "전투 슬로 끔";
+        peopleButton.Text = Main.PeopleMode ? "개인 단위 켬" : "개인 단위 끔";
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");
@@ -460,7 +471,9 @@ public partial class Hud : Control
         tabUnit.Visible = Main.SelectedSoldier != null;
         tabCity.SetPressedNoSignal(detailTab == "city");
         tabUnit.SetPressedNoSignal(detailTab == "unit");
-        if ((detailTab == "city" && !tabCity.Visible) || (detailTab == "unit" && !tabUnit.Visible)) detailTab = "now";
+        tabPerson.Visible = Main.SelectedPerson != null;
+        tabPerson.SetPressedNoSignal(detailTab == "person");
+        if ((detailTab == "city" && !tabCity.Visible) || (detailTab == "unit" && !tabUnit.Visible) || (detailTab == "person" && !tabPerson.Visible)) detailTab = "now";
 
         var alive = world.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
         var sb = new StringBuilder();
@@ -480,6 +493,7 @@ public partial class Hud : Control
                 "tech" => NationTechs(world.Nations[Main.Selected]),
                 "city" => CityView(world.CityById(Main.SelectedCity)!),
                 "unit" => SoldierView(Main.SelectedSoldier!),
+                "person" => PersonView(Main.SelectedPerson!),
                 _ => NationNow(world.Nations[Main.Selected]),
             }
             : WorldSummary(alive);
@@ -633,8 +647,15 @@ public partial class Hud : Control
         sb.AppendLine($"{Muted("인구")} {c.Pop * world.PopScale:N0} / {c.Cap * world.PopScale:N0} {Bar(pct, Palette.Peace)}");
         double cap = world.GarrisonCap(c), g = Math.Max(0, c.Garrison);
         bool besieged = world.Tick - c.SiegeTick <= 2;
-        sb.AppendLine($"{Muted("수비대")} {LabelLayer.Soldiers(g)} / {LabelLayer.Soldiers(cap)} {Bar((int)Math.Clamp(g / Math.Max(1, cap) * 100, 0, 100), besieged ? Palette.War : Palette.Accent)}");
+        if (c.Stockpile >= 0)
+        {
+            // The townsfolk themselves defend the walls.
+            int able = world.Agents.Count(a => !a.Dead && a.City == c.Id && a.Doing != Doing.War && world.AgeOf(a) is >= 16 and <= 50);
+            sb.AppendLine($"{Muted("성벽을 지킬 사람")} 약 {(int)Math.Round(able * world.WallShare(c))}명{(besieged ? "" : Muted(" (포위되면 올라갑니다)"))}");
+        }
+        else sb.AppendLine($"{Muted("수비대")} {LabelLayer.Soldiers(g)} / {LabelLayer.Soldiers(cap)} {Bar((int)Math.Clamp(g / Math.Max(1, cap) * 100, 0, 100), besieged ? Palette.War : Palette.Accent)}");
         if (besieged) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]포위되어 있습니다. 마지막 수비병이 쓰러지면 함락됩니다.[/color]");
+        if (c.Stockpile >= 0) sb.Append(TownLife(c));
         if (c.BlessUntil > world.Year) sb.AppendLine(Muted($"신의 축복 ({c.BlessUntil}년까지)"));
         if (c.FamineUntil > world.Year) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]기근 ({c.FamineUntil}년까지)[/color]");
 
@@ -686,6 +707,77 @@ public partial class Hud : Control
     public static string RankName(int rank) => rank switch { 1 => "숙련병", 2 => "정예병", 3 => "전설", _ => "신병" };
 
     /// <summary>One soldier up close: who they are, what they carry, how hurt they are, their tally and their army's orders.</summary>
+    static string JobName(Job j, bool child) => child ? "아이" : j switch
+    {
+        Job.Farmer => "농부", Job.Woodcutter => "나무꾼", Job.Builder => "목수", Job.Fisher => "어부", Job.Gatherer => "채집꾼", _ => "일 없음",
+    };
+
+    static string DoingName(Agent a) => a.Doing switch
+    {
+        Doing.Wander => "마을을 거닐고 있습니다",
+        Doing.Eat => a.Timer > 0 ? "밥을 먹고 있습니다" : "밥 먹으러 창고에 가는 중입니다",
+        Doing.Farm => a.Timer > 0 ? "밭을 갈고 있습니다" : "밭으로 가는 중입니다",
+        Doing.Chop => a.Timer > 0 ? "나무를 베고 있습니다" : "숲으로 가는 중입니다",
+        Doing.Fetch => "창고에 목재를 가지러 가는 중입니다",
+        Doing.Deliver => "목재를 공사장으로 나르는 중입니다",
+        Doing.Build => "집을 짓고 있습니다",
+        Doing.Haul => a.CarryKind == 1 ? "거둔 식량을 창고로 나르는 중입니다" : "목재를 창고로 나르는 중입니다",
+        Doing.Fish => a.Timer > 0 ? "물고기를 잡고 있습니다" : "물가로 가는 중입니다",
+        Doing.Settle => "새 마을을 세우러 길을 떠났습니다",
+        Doing.Gather => a.Timer > 0 ? "열매와 버섯을 따고 있습니다" : "들과 숲으로 채집하러 가는 중입니다",
+        Doing.War => "전쟁에 나가 있습니다",
+        _ => "쉬고 있습니다",
+    };
+
+    /// <summary>One villager: who they are, what they do, how they are.</summary>
+    string PersonView(Agent a)
+    {
+        var n = world.Nations[a.Nation];
+        var race = world.Data.Races[a.Race];
+        int age = (int)world.AgeOf(a);
+        bool child = age < World.AdultAge;
+        var sb = new StringBuilder();
+        sb.AppendLine($"[font_size=18][b]{Escape(a.Name)}[/b][/font_size] {Muted($"{race.Name} · {(a.Female ? "여" : "남")} · {age}세")}");
+        sb.AppendLine($"{N(n)} {Muted($"· {(world.CityById(a.City) is { } town ? town.Name : "떠돌이")}")}");
+        if (a.Dead)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[b]세상을 떠났습니다.[/b] {Muted(a.Soldier is { Fell: true } ? "전장에서 쓰러졌습니다." : a.Hunger >= 1 ? "굶주림 끝에 숨졌습니다." : age >= a.Lifespan ? "천수를 누렸습니다." : "")}");
+            return sb.ToString();
+        }
+        sb.AppendLine($"{Muted("일")} {JobName(a.Job, child)}   {Muted("지금")} {DoingName(a)}");
+        int food = (int)Math.Clamp((1 - a.Hunger) * 100, 0, 100), hp = (int)Math.Clamp(a.Hp * 100, 0, 100);
+        sb.AppendLine($"{Muted("배부름")} {Bar(food, food > 30 ? Palette.Peace : Palette.War)} {food}%");
+        sb.AppendLine($"{Muted("건강")} {Bar(hp, hp > 50 ? Palette.Peace : Palette.War)} {hp}%");
+        if (a.Sick > 0) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]역병에 걸렸습니다 ({a.Sick}개월째).[/color]");
+        else if (a.ImmuneUntil > world.RoundCount) sb.AppendLine(Muted("역병을 이겨내 한동안 걸리지 않습니다."));
+        if (a.CarryKind != 0) sb.AppendLine(Muted($"{(a.CarryKind == 1 ? "식량" : "목재")} {a.Carry:0.#}을 지고 있습니다."));
+        sb.AppendLine(Muted(a.Home >= 0 ? "집이 있습니다." : "아직 집이 없어 밖에서 잡니다."));
+        if (a.Kills > 0) sb.AppendLine($"{Muted("전쟁에서 쓰러뜨린 적")} {a.Kills}명 · {RankName(World.RankFor(a.Kills))}");
+        sb.AppendLine(Muted($"타고난 수명은 {a.Lifespan:0}년쯤입니다."));
+        return sb.ToString();
+    }
+
+    /// <summary>A lived-in town's larder, buildings and who does what.</summary>
+    string TownLife(City c)
+    {
+        var people = world.Agents.Where(a => !a.Dead && a.City == c.Id).ToList();
+        var built = c.Buildings.Select(id => world.Buildings[id]).Where(b => !b.Gone).ToList();
+        int houses = built.Count(b => b.Kind == BuildingKind.House && b.Done), fields = built.Count(b => b.Kind == BuildingKind.Farm && b.Done);
+        int sites = built.Count(b => !b.Done);
+        var sb = new StringBuilder();
+        sb.AppendLine($"{Muted("창고")} 식량 {c.Food:0} · 목재 {c.Wood:0}");
+        sb.AppendLine($"{Muted("집")} {houses}채 · {Muted("밭")} {fields}곳{(sites > 0 ? Muted($" · 짓는 중 {sites}") : "")}");
+        int children = people.Count(a => world.AgeOf(a) < World.AdultAge);
+        var jobs = people.Where(a => world.AgeOf(a) >= World.AdultAge && a.Doing != Doing.War).GroupBy(a => a.Job).OrderBy(g => g.Key)
+            .Select(g => $"{JobName(g.Key, false)} {g.Count()}");
+        sb.AppendLine($"{Muted("사람들")} {string.Join(" · ", jobs)} · 아이 {children}");
+        int away = people.Count(a => a.Doing == Doing.War), sick = people.Count(a => a.Sick > 0);
+        if (away > 0) sb.AppendLine(Muted($"전쟁에 나간 사람 {away}명"));
+        if (sick > 0) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]역병 환자 {sick}명[/color]");
+        return sb.ToString();
+    }
+
     string SoldierView(Soldier s)
     {
         var n = world.Nations[s.Nation];
@@ -697,7 +789,9 @@ public partial class Hud : Control
         sb.AppendLine($"[font_size=18][b]{Escape(title)}[/b][/font_size]");
         sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {world.EraName(n)}")}");
         sb.AppendLine($"{Muted("장비")} {GearName(world.RaceOf(n).Key, n.GearTier)}");
-        sb.AppendLine(Muted($"병사 한 명은 약 50명의 무리를 나타냅니다. {s.Enlisted}년 입대, 복무 {world.Year - s.Enlisted}년."));
+        if (s.Person is { } villager)
+            sb.AppendLine(Muted($"{(world.CityById(villager.City) is { } town ? town.Name + " 주민" : "떠돌이")} · {(int)world.AgeOf(villager)}세 · {s.Enlisted}년에 무기를 들었습니다."));
+        else sb.AppendLine(Muted($"병사 한 명은 약 50명의 무리를 나타냅니다. {s.Enlisted}년 입대, 복무 {world.Year - s.Enlisted}년."));
         if (s.Dead)
         {
             sb.AppendLine();

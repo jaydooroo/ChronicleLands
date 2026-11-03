@@ -6,11 +6,14 @@ namespace Chronicle.Sim.Entities;
 /// </summary>
 public sealed record WorldOptions(bool Agents = false, bool Sandbox = false);
 
-public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher }
+/// <summary><see cref="Gatherer"/>: picks berries, herbs and mushrooms in the country around the town.</summary>
+public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher, Gatherer }
 
-/// <summary>What a person is about: the errand they are walking to, or the work they are doing there.</summary>
+/// <summary>
+/// What a person is about: the errand they are walking to, or the work they are doing there.
 /// <see cref="War"/>: away as a soldier; the battle code moves them and they rejoin a town when they come back.
-public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle, War }
+/// </summary>
+public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle, War, Gather }
 
 public enum BuildingKind : byte { Stockpile, House, Farm }
 

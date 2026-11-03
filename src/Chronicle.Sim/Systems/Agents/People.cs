@@ -26,7 +26,7 @@ public sealed partial class World
     /// <see cref="Meal"/> food lasts about a year and a person can go two years before they starve.
     /// </summary>
     const float HungerPerRound = 1f / 200, Meal = 1f, Starving = 1f;
-    const int FarmWork = 14, ChopWork = 12, FishWork = 16, BuildChunk = 8, EatTime = 3;
+    const int FarmWork = 14, ChopWork = 12, FishWork = 16, GatherWork = 12, BuildChunk = 8, EatTime = 3;
     const float WoodPerChop = 2, WoodPerTrip = 2;
     public const int AdultAge = 14;
 
@@ -110,6 +110,9 @@ public sealed partial class World
             case Job.Fisher when ShoreNear(c, a.Id) is int shore and >= 0:
                 GoDo(a, Doing.Fish, shore);
                 return;
+            case Job.Gatherer when ForagingSpot(c) is int spot and >= 0:
+                GoDo(a, Doing.Gather, spot);
+                return;
             case Job.Builder when NextSite(c) is { } site:
                 if (site.Wood < WoodCost(site.Kind)) GoDo(a, Doing.Fetch, store, site.Id);
                 else GoDo(a, Doing.Build, Idx(site.X, site.Y), site.Id);
@@ -136,6 +139,9 @@ public sealed partial class World
                 break;
             case Doing.Fish:
                 a.Timer = FishWork;
+                break;
+            case Doing.Gather:
+                a.Timer = GatherWork;
                 break;
             case Doing.Fetch:
             {
@@ -187,6 +193,12 @@ public sealed partial class World
             case Doing.Fish:
                 a.CarryKind = 1;
                 a.Carry = 1.6f * (1 + 0.1f * Nations[c.Nation].Era);
+                GoDo(a, Doing.Haul, StockpileTile(c));
+                break;
+            case Doing.Gather:
+                // A basket of berries, roots and mushrooms: richer in the woods than on open grass.
+                a.CarryKind = 1;
+                a.Carry = Terr[a.Target] == (byte)Terrain.Forest ? 0.6f : 0.35f;
                 GoDo(a, Doing.Haul, StockpileTile(c));
                 break;
             case Doing.Chop:
@@ -283,6 +295,24 @@ public sealed partial class World
         return best;
     }
 
+    /// <summary>A patch of open country or woodland a little beyond the houses and fields, somewhere different each time.</summary>
+    int ForagingSpot(City c)
+    {
+        var s = Buildings[c.Stockpile];
+        int R = (int)VillageReach(c) + 4;
+        for (int k = 0; k < 8; k++)
+        {
+            int x = s.X + Rng.Next(2 * R + 1) - R, y = s.Y + Rng.Next(2 * R + 1) - R;
+            if (!InBounds(x, y)) continue;
+            int i = Idx(x, y);
+            var t = (Terrain)Terr[i];
+            if (BuildingAt[i] >= 0 || t is not (Terrain.Forest or Terrain.Grass or Terrain.Hills or Terrain.Tundra)) continue;
+            if (Owner[i] != -1 && Owner[i] != c.Nation) continue;
+            return i;
+        }
+        return -1;
+    }
+
     double FarmYield(Building farm, Nation n)
     {
         int i = Idx(farm.X, farm.Y);
@@ -292,7 +322,9 @@ public sealed partial class World
             int x = farm.X + (d == 0 ? 1 : d == 1 ? -1 : 0), y = farm.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
             river = InBounds(x, y) && IsRiver(Idx(x, y));
         }
-        return 1.2 * (FarmSoil(n, (Terrain)Terr[i]) + 0.2) * (river ? 1.25 : 1) * (1 + 0.1 * n.Era);
+        var c = CityById(farm.City);
+        double heaven = c == null ? 1 : c.FamineUntil > Year ? 0.35 : c.BlessUntil > Year ? 1.6 : 1;
+        return 1.2 * (FarmSoil(n, (Terrain)Terr[i]) + 0.2) * (river ? 1.25 : 1) * (1 + 0.1 * n.Era) * heaven;
     }
 
     // ---------------------------------------------------------------- paths

@@ -14,7 +14,7 @@ public sealed partial class World
     double PersonHp(Nation n) => SoldierStr * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (1 + Tech(n, "hp"));
 
     /// <summary>Share of a town's grown people who take to the walls when it is besieged: more in a capital and behind towers.</summary>
-    double WallShare(City c) => 0.25 * (Nations[c.Nation].Capital == c.Id ? 1.3 : 1) * (c.Has(StructureKind.Tower) ? 1.15 : 1) * (c.Has(StructureKind.Barracks) ? 1.2 : 1);
+    public double WallShare(City c) => 0.25 * (Nations[c.Nation].Capital == c.Id ? 1.3 : 1) * (c.Has(StructureKind.Tower) ? 1.15 : 1) * (c.Has(StructureKind.Barracks) ? 1.2 : 1);
 
     /// <summary>
     /// Calls up <paramref name="share"/> of the town's able grown people (16 to 50, not ill, not already away),

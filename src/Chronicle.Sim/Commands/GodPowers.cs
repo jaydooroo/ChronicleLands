@@ -77,6 +77,7 @@ public sealed partial class World
                 {
                     Res[i] = 0;
                     if (Owner[i] >= 0) { Owner[i] = -1; TerritoryDirty = true; }
+                    if (BuildingAt[i] >= 0) Destroy(Buildings[BuildingAt[i]]); // houses and fields go under the water
                 }
                 changed++;
             }
@@ -111,7 +112,12 @@ public sealed partial class World
             {
                 var cs = Within(x, y, 7);
                 if (cs.Count == 0) return new(false, "주변에 도시가 없습니다.");
-                foreach (var c in cs) { c.FamineUntil = Year + 6; c.Pop *= 0.75; }
+                foreach (var c in cs)
+                {
+                    c.FamineUntil = Year + 6;
+                    if (Options.Agents) c.Food *= 0.3; // the larder rots; the fields wither until the famine ends
+                    else c.Pop *= 0.75;
+                }
                 Emit(EventType.GodFamine, 1, null, city: cs[0].Name);
                 return new(true, "");
             }
@@ -120,10 +126,20 @@ public sealed partial class World
                 var origin = NearestCity(x, y);
                 if (origin == null || Math.Sqrt((origin.X - x) * (origin.X - x) + (origin.Y - y) * (origin.Y - y)) > 5)
                     return new(false, "도시 가까이를 클릭하세요.");
-                origin.Pop *= 0.5;
                 int hit = 1;
-                foreach (var c in Within(origin.X, origin.Y, 14))
-                    if (c != origin && Rng.Chance(0.55)) { c.Pop *= 0.6; hit++; }
+                if (Options.Agents)
+                {
+                    // The sickness itself is let loose; it spreads and kills as any plague does.
+                    Infect(origin, 0.3);
+                    foreach (var c in Within(origin.X, origin.Y, 14))
+                        if (c != origin && Rng.Chance(0.55)) { Infect(c, 0.1); hit++; }
+                }
+                else
+                {
+                    origin.Pop *= 0.5;
+                    foreach (var c in Within(origin.X, origin.Y, 14))
+                        if (c != origin && Rng.Chance(0.55)) { c.Pop *= 0.6; hit++; }
+                }
                 Emit(EventType.GodPlague, 1, Nations[origin.Nation], city: origin.Name, count: hit);
                 return new(true, "");
             }
@@ -257,7 +273,16 @@ public sealed partial class World
                 // Lightning: every soldier near the strike falls; a city struck takes a fire.
                 var struck = Soldiers.Where(s => !s.Dead && (s.X - x - 0.5f) * (s.X - x - 0.5f) + (s.Y - y - 0.5f) * (s.Y - y - 0.5f) <= 1.6f * 1.6f).ToList();
                 var hit = CityAt[i] >= 0 ? CityById(CityAt[i]) : null;
-                if (struck.Count == 0 && hit == null) return new(false, "병사나 도시 위에 번개를 내리세요.");
+                // Villagers caught in the open and the roof the bolt lands on.
+                var burnt = Agents.Where(a => !a.Dead && a.Doing != Doing.War && (a.X - x - 0.5f) * (a.X - x - 0.5f) + (a.Y - y - 0.5f) * (a.Y - y - 0.5f) <= 1.2f * 1.2f).ToList();
+                var roof = BuildingAt[i] >= 0 && Buildings[BuildingAt[i]].Kind != BuildingKind.Stockpile ? Buildings[BuildingAt[i]] : null;
+                if (struck.Count == 0 && hit == null && burnt.Count == 0 && roof == null) return new(false, "병사나 사람, 도시 위에 번개를 내리세요.");
+                foreach (var a in burnt)
+                {
+                    Cues.Add(new VisualCue(CueKind.Death, (int)a.X, (int)a.Y, NationA: a.Nation, Fx: a.X, Fy: a.Y));
+                    Die(a);
+                }
+                if (roof != null) Destroy(roof);
                 Cues.Add(new VisualCue(CueKind.Lightning, x, y));
                 foreach (var s in struck)
                 {
@@ -273,7 +298,7 @@ public sealed partial class World
                 }
                 var victims = struck.GroupBy(s => s.Nation).OrderByDescending(g => g.Count()).FirstOrDefault();
                 var whose = victims != null ? Nations[victims.Key] : hit != null ? Nations[hit.Nation] : owner;
-                Emit(EventType.GodSmite, 1, whose, city: (hit ?? NearestCity(x, y))?.Name ?? "", count: struck.Count);
+                Emit(EventType.GodSmite, 1, whose, city: (hit ?? NearestCity(x, y))?.Name ?? "", count: struck.Count + burnt.Count);
                 return new(true, "");
             }
             case GodPower.Revolt:
@@ -297,7 +322,15 @@ public sealed partial class World
                 foreach (var c in hit)
                 {
                     c.Structures.RemoveAll(st => st.Kind == StructureKind.Walls || Rng.Chance(0.35));
-                    c.Pop *= 0.88;
+                    if (Options.Agents)
+                    {
+                        // Houses come down on the people inside them.
+                        foreach (int id in c.Buildings.ToList())
+                            if (Buildings[id] is { Kind: BuildingKind.House, Gone: false } house && Rng.Chance(0.3)) Destroy(house);
+                        foreach (var a in Agents)
+                            if (!a.Dead && a.City == c.Id && a.Doing != Doing.War && Rng.Chance(0.12)) Die(a);
+                    }
+                    else c.Pop *= 0.88;
                     c.Garrison = Math.Max(0, c.Garrison * 0.5);
                     if (garrisons.TryGetValue(c.Id, out var men)) foreach (var s in men) s.Hp *= 0.5f;
                 }
@@ -323,9 +356,9 @@ public sealed partial class World
     /// Rebuilds a world from its seed and command log, stopping after <paramref name="untilRounds"/> combat rounds
     /// (or, if that is −1, at the end of month <paramref name="untilTick"/>).
     /// </summary>
-    public static World Replay(GameData data, ulong seed, IReadOnlyList<GodCommand> commands, int untilTick, long untilRounds = -1)
+    public static World Replay(GameData data, ulong seed, IReadOnlyList<GodCommand> commands, int untilTick, long untilRounds = -1, WorldOptions? options = null)
     {
-        var w = new World(data, seed);
+        var w = new World(data, seed, options);
         long until = untilRounds >= 0 ? untilRounds : (long)untilTick * RoundsPerMonth;
         int next = 0;
         while (true)

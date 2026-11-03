@@ -35,6 +35,8 @@ public partial class UnitLayer : Node2D
     static readonly Dictionary<Kind, float> Speed = new() { [Kind.Farmer] = 1.2f, [Kind.Trader] = 1.6f, [Kind.Settler] = 2f, [Kind.Patrol] = 1f, [Kind.Fisher] = 0.7f };
 
     public Camera2D Cam { get; set; } = null!;
+    /// <summary>The villager picked in the inspector, ringed on the ground.</summary>
+    public Agent? Selected { get; set; }
     /// <summary>Cities whose settlers are still on the road; the map draws them as outlines.</summary>
     public HashSet<int> Settling { get; } = [];
     public int Count => units.Count;
@@ -598,12 +600,14 @@ public partial class UnitLayer : Node2D
             var p = pos * MapView.TS;
             var n = world.Nations[a.Nation];
             bool moving = a.PathAt < a.Path.Count;
-            bool working = a.Timer > 0 && a.Doing is Doing.Farm or Doing.Chop or Doing.Build;
+            bool working = a.Timer > 0 && a.Doing is Doing.Farm or Doing.Chop or Doing.Build or Doing.Gather or Doing.Fish;
             int frame = moving ? Sprites.WalkFrame(animTime, a.Id) : working ? Sprites.ActFrame(animTime * 0.6, a.Id) : 1;
             bool left = moving ? a.Path[a.PathAt] % World.W + 0.5f < pos.X - 0.05f : (a.Id & 1) == 1;
             float scale = world.AgeOf(a) < World.AdultAge ? q * 0.7f : q;
-            var person = Sprites.Person(n.Race, Role.Villager, frame);
+            var person = Sprites.Person(a.Race, Role.Villager, frame);
+            if (a == Selected) DrawArc(p, MapView.TS * 0.32f, 0, Mathf.Tau, 24, new Color(1, 0.95f, 0.6f, 0.9f), q);
             Sprites.Draw(this, person, p, scale, Palette.Of(n), flip: left);
+            if (a.Sick > 0) DrawCircle(p - new Vector2(0, person.Height * scale + q * 2), q * 1.2f, new Color("8fbf3a")); // a sickly green mark
             if (a.CarryKind != 0)
             {
                 float h = person.Height * scale;

@@ -194,6 +194,7 @@ public sealed partial class World
         Plague(c, n, people);
         people.RemoveAll(a => a.Dead);
 
+        foreach (var a in people) if (a.Home >= 0 && Buildings[a.Home].Gone) a.Home = -1; // their house burned or fell
         var houses = c.Buildings.Select(id => Buildings[id]).Where(b => b.Kind == BuildingKind.House && b.Done && !b.Gone).ToList();
         var farms = c.Buildings.Select(id => Buildings[id]).Where(b => b.Kind == BuildingKind.Farm && b.Done && !b.Gone).ToList();
         int beds = houses.Count * HouseBeds, pop = people.Count;
@@ -300,6 +301,24 @@ public sealed partial class World
             if (Rng.Chance(0.12)) { Die(a); c.PlagueDead++; continue; }
             if (++a.Sick > 3) { a.Sick = 0; a.ImmuneUntil = RoundCount + 25L * RoundsPerYear; }
         }
+    }
+
+    /// <summary>Plague let loose by a god: <paramref name="share"/> of the townsfolk fall ill at once.</summary>
+    void Infect(City c, double share)
+    {
+        foreach (var a in Agents)
+            if (!a.Dead && a.City == c.Id && a.Doing != Doing.War && a.Sick == 0 && Rng.Chance(share)) a.Sick = 1;
+        if (c.PlagueDead < 0) c.PlagueDead = 0;
+    }
+
+    /// <summary>A building lost to fire, flood or earthquake; its farmer goes without a field.</summary>
+    void Destroy(Building b)
+    {
+        if (b.Gone || b.Kind == BuildingKind.Stockpile) return;
+        b.Gone = true;
+        if (BuildingAt[Idx(b.X, b.Y)] == b.Id) BuildingAt[Idx(b.X, b.Y)] = -1;
+        b.Worker = -1;
+        BuildingsVersion++;
     }
 
     // ---------------------------------------------------------------- settling
@@ -446,10 +465,12 @@ public sealed partial class World
         int builders = Math.Min(wantBuilders, left); left -= builders;
         int cutters = Math.Min(wantCutters, left); left -= cutters;
         int fishers = Math.Min(wantFishers, left); left -= fishers;
+        // Most of the rest go foraging; a few stay about the houses (the old, the carers, the idle).
+        int gatherers = Math.Max(0, left - (int)Math.Ceiling(total * 0.1)); left -= gatherers;
         while (builders < wantBuilders && farmers > minFarmers) { farmers--; builders++; }
         while (cutters < wantCutters && farmers > minFarmers) { farmers--; cutters++; }
 
-        var want = new Dictionary<Job, int> { [Job.Farmer] = farmers, [Job.Builder] = builders, [Job.Woodcutter] = cutters, [Job.Fisher] = fishers };
+        var want = new Dictionary<Job, int> { [Job.Farmer] = farmers, [Job.Builder] = builders, [Job.Woodcutter] = cutters, [Job.Fisher] = fishers, [Job.Gatherer] = gatherers };
         var have = new Dictionary<Job, int>();
         // Keep jobs while the village still needs them (the longest-serving first), let the rest go.
         foreach (var a in adults.OrderBy(a => a.Id))
@@ -462,7 +483,7 @@ public sealed partial class World
         foreach (var a in adults)
         {
             if (a.Job != Job.None) continue;
-            foreach (var job in new[] { Job.Farmer, Job.Builder, Job.Woodcutter, Job.Fisher })
+            foreach (var job in new[] { Job.Farmer, Job.Builder, Job.Woodcutter, Job.Fisher, Job.Gatherer })
                 if (have.GetValueOrDefault(job) < want[job]) { a.Job = job; have[job] = have.GetValueOrDefault(job) + 1; break; }
         }
 

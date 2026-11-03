@@ -60,9 +60,13 @@ public class AgentWorldTests
         w.AdvanceYears(150);
         Assert.True(w.Cities.Count > start * 3, $"{w.Cities.Count} towns from {start}");
         Assert.Contains(w.History, e => e.Type == Chronicle.EventType.Settled);
-        // Every town is lived in, and its population is exactly the people who live there.
+        // A town's population is the people living there (counted at the start of the month, so give or take the few
+        // born or dead since); those away at war or on the road to a new village are not counted at home.
         foreach (var c in w.Cities)
-            Assert.Equal(w.Agents.Count(a => !a.Dead && a.City == c.Id && a.Doing != Doing.Settle), (int)c.Pop);
+        {
+            int living = w.Agents.Count(a => !a.Dead && a.City == c.Id && a.Doing is not (Doing.Settle or Doing.War));
+            Assert.InRange((int)c.Pop, living - Math.Max(2, living / 20), living + Math.Max(2, living / 20));
+        }
     }
 
     [Fact]
@@ -113,5 +117,28 @@ public class AgentWarTests
         }
         Assert.True(w.WarRecords.Count > 0 || w.Wars.Count > 0);
         Assert.True(before > 0);
+    }
+}
+
+public class AgentGodPowerTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void PlagueAndQuakeStrikeRealPeopleAndSavesReplayTheWorld()
+    {
+        var w = new World(Data, 11, new WorldOptions(Agents: true));
+        w.AdvanceYears(120);
+        var c = w.Cities.OrderByDescending(x => x.Pop).First();
+        Assert.True(w.Apply(GodPower.Plague, c.X, c.Y).Ok);
+        Assert.Contains(w.Agents, a => !a.Dead && a.Sick > 0 && a.City == c.Id);
+        int housesBefore = w.Buildings.Count(b => b.City == c.Id && b.Kind == BuildingKind.House && !b.Gone);
+        Assert.True(w.Apply(GodPower.Quake, c.X, c.Y).Ok);
+        Assert.True(w.Buildings.Count(b => b.City == c.Id && b.Kind == BuildingKind.House && !b.Gone) < housesBefore);
+        w.AdvanceYears(10);
+
+        var back = Save.SaveGame.FromJson(Save.SaveGame.From(w).ToJson()).Load(Data);
+        Assert.True(back.Options.Agents);
+        Assert.Equal(w.StateHash(), back.StateHash());
     }
 }

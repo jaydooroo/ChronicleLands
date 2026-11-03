@@ -202,6 +202,15 @@ public partial class Main : Node
             hud.ShowTab("city");
             Select(capital.Nation);
         }
+        else if (pickAfterStart == "person" && World.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).FirstOrDefault() is { } home
+                 && World.CityById(home.Capital) is { } town
+                 && World.Agents.Where(a => !a.Dead && a.City == town.Id && a.Job != Chronicle.Sim.Entities.Job.None).OrderBy(a => a.Id).FirstOrDefault() is { } someone)
+        {
+            SelectedPerson = someone;
+            units.Selected = someone;
+            hud.ShowTab("person");
+            Select(someone.Nation);
+        }
         hud.SyncSpeed(speed);
     }
 
@@ -226,6 +235,8 @@ public partial class Main : Node
         SelectedCity = -1;
         SelectedSoldier = null;
         map.SelectedSoldier = null;
+        SelectedPerson = null;
+        units.Selected = null;
         pendingFirst = null;
         map.Bind(World);
         units.Bind(World);
@@ -371,6 +382,30 @@ public partial class Main : Node
     /// <summary>The soldier whose tab is open; it stays readable after it falls.</summary>
     public Chronicle.Sim.Entities.Soldier? SelectedSoldier { get; private set; }
 
+    /// <summary>The villager whose tab is open; it stays readable after they die.</summary>
+    public Chronicle.Sim.Entities.Agent? SelectedPerson { get; private set; }
+
+    /// <summary>Whether the next new world is lived in by individual people.</summary>
+    public bool PeopleMode => options.Agents;
+
+    public void TogglePeopleMode() => options = new Chronicle.Sim.Entities.WorldOptions(Agents: !options.Agents);
+
+    /// <summary>The villager nearest the mouse, like <see cref="SoldierUnderMouse"/>; soldiers are found by that instead.</summary>
+    Chronicle.Sim.Entities.Agent? PersonUnderMouse()
+    {
+        if (!World.Options.Agents || cam.Zoom.X * MapView.TS < 8) return null;
+        var p = map.GetLocalMousePosition() / MapView.TS;
+        Chronicle.Sim.Entities.Agent? best = null;
+        float bd = 0.4f * 0.4f;
+        foreach (var a in World.Agents)
+        {
+            if (a.Dead || a.Doing == Chronicle.Sim.Entities.Doing.War) continue;
+            float dx = a.X - p.X, dy = a.Y - 0.25f - p.Y, d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; best = a; }
+        }
+        return best;
+    }
+
     /// <summary>The soldier nearest the mouse, if one stands within half a tile and the camera is close enough to see them.</summary>
     Chronicle.Sim.Entities.Soldier? SoldierUnderMouse()
     {
@@ -390,6 +425,8 @@ public partial class Main : Node
     /// <summary>Inspect click: a soldier first, then a city (its tile or the tile it is drawn over), then the land's nation.</summary>
     void Inspect(int x, int y)
     {
+        SelectedPerson = null;
+        units.Selected = null;
         if (SoldierUnderMouse() is { } s)
         {
             SelectedSoldier = s;
@@ -401,6 +438,15 @@ public partial class Main : Node
         }
         SelectedSoldier = null;
         map.SelectedSoldier = null;
+        if (PersonUnderMouse() is { } person)
+        {
+            SelectedPerson = person;
+            units.Selected = person;
+            SelectedCity = -1;
+            hud.ShowTab("person");
+            Select(person.Nation);
+            return;
+        }
         var city = World.CityAt[World.Idx(x, y)] >= 0 ? World.CityById(World.CityAt[World.Idx(x, y)])
             : World.InBounds(x, y + 1) && World.CityAt[World.Idx(x, y + 1)] >= 0 ? World.CityById(World.CityAt[World.Idx(x, y + 1)]) : null;
         if (city != null)
