@@ -47,3 +47,32 @@ public class AgentVillageTests
         Assert.NotEqual(la.Count, la.Intersect(Layout(b)).Count());
     }
 }
+
+public class AgentWorldTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Fact]
+    public void SettlersSpreadTheTribesIntoManyVillages()
+    {
+        var w = new World(Data, 21, new WorldOptions(Agents: true));
+        int start = w.Cities.Count;
+        w.AdvanceYears(150);
+        Assert.True(w.Cities.Count > start * 3, $"{w.Cities.Count} towns from {start}");
+        Assert.Contains(w.History, e => e.Type == Chronicle.EventType.Settled);
+        // Every town is lived in, and its population is exactly the people who live there.
+        foreach (var c in w.Cities)
+            Assert.Equal(w.Agents.Count(a => !a.Dead && a.City == c.Id && a.Doing != Doing.Settle), (int)c.Pop);
+    }
+
+    [Fact]
+    public void WorldPopulationSettlesBetweenFiveAndTenThousand()
+    {
+        // No cap anywhere: the land, the birth rate and plague hold the world in this band once it has filled up.
+        var w = new World(Data, 7, new WorldOptions(Agents: true));
+        w.AdvanceYears(300);
+        int people = w.Agents.Count(a => !a.Dead);
+        Assert.InRange(people, 5000, 10000);
+        Assert.True(w.Agents.Count(a => !a.Dead && a.Hunger >= 1) < people / 50, "too many starving");
+    }
+}

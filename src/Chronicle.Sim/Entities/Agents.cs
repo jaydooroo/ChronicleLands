@@ -6,10 +6,10 @@ namespace Chronicle.Sim.Entities;
 /// </summary>
 public sealed record WorldOptions(bool Agents = false, bool Sandbox = false);
 
-public enum Job : byte { None, Farmer, Woodcutter, Builder }
+public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher }
 
 /// <summary>What a person is about: the errand they are walking to, or the work they are doing there.</summary>
-public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul }
+public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle }
 
 public enum BuildingKind : byte { Stockpile, House, Farm }
 
@@ -56,6 +56,11 @@ public sealed class Agent
     /// <summary>What they carry: 0 nothing, 1 food, 2 wood.</summary>
     public byte CarryKind;
     public float Carry;
+    /// <summary>The field they tend, −1 for none.</summary>
+    public int Farm = -1;
+    /// <summary>Months they have been ill with plague (0 when well), and the round until which they cannot catch it again.</summary>
+    public byte Sick;
+    public long ImmuneUntil;
     public readonly List<int> Path = [];
     public int PathAt;
     public bool Dead;

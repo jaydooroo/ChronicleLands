@@ -66,7 +66,7 @@ public partial class UnitLayer : Node2D
 
     public void OnCue(VisualCue cue)
     {
-        if (cue.Kind != CueKind.Settled) return;
+        if (cue.Kind != CueKind.Settled || world.Options.Agents) return; // real settlers walk there themselves
         var src = world.CityById(cue.FromCityId);
         var city = world.CityById(cue.CityId);
         if (src == null || city == null) return;
@@ -515,7 +515,7 @@ public partial class UnitLayer : Node2D
             }
         }
 
-        if (world.Options.Agents && s >= 3) DrawPeople(zoom, area);
+        if (world.Options.Agents && s >= 6) DrawPeople(zoom, area);
 
         foreach (var u in units)
         {
@@ -576,6 +576,7 @@ public partial class UnitLayer : Node2D
     }
 
     static readonly Color Firewood = new("8a5a32"), Sheaf = new("d8c060");
+    readonly List<(Agent a, Vector2 pos)> visible = [];
 
     /// <summary>
     /// The villagers, back to front: walking where they are going, swinging hoe or axe at work, children smaller,
@@ -584,11 +585,17 @@ public partial class UnitLayer : Node2D
     void DrawPeople(float zoom, Rect2 area)
     {
         float q = MapView.PersonPixel(zoom);
-        foreach (var a in world.Agents.Where(a => !a.Dead).OrderBy(a => shown.GetValueOrDefault(a.Id, new Vector2(a.X, a.Y)).Y))
+        visible.Clear();
+        foreach (var a in world.Agents)
         {
+            if (a.Dead) continue;
             var pos = shown.GetValueOrDefault(a.Id, new Vector2(a.X, a.Y));
+            if (area.HasPoint(pos * MapView.TS)) visible.Add((a, pos));
+        }
+        visible.Sort((l, r) => l.pos.Y.CompareTo(r.pos.Y));
+        foreach (var (a, pos) in visible)
+        {
             var p = pos * MapView.TS;
-            if (!area.HasPoint(p)) continue;
             var n = world.Nations[a.Nation];
             bool moving = a.PathAt < a.Path.Count;
             bool working = a.Timer > 0 && a.Doing is Doing.Farm or Doing.Chop or Doing.Build;

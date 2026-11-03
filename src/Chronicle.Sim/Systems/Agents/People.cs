@@ -26,7 +26,7 @@ public sealed partial class World
     /// <see cref="Meal"/> food lasts about a year and a person can go two years before they starve.
     /// </summary>
     const float HungerPerRound = 1f / 200, Meal = 1f, Starving = 1f;
-    const int FarmWork = 14, ChopWork = 12, BuildChunk = 8, EatTime = 3;
+    const int FarmWork = 14, ChopWork = 12, FishWork = 16, BuildChunk = 8, EatTime = 3;
     const float WoodPerChop = 2, WoodPerTrip = 2;
     public const int AdultAge = 14;
 
@@ -49,8 +49,31 @@ public sealed partial class World
             }
             else if (a.Hp < 1) a.Hp = Math.Min(1, a.Hp + 1f / 96);
 
+            // Anyone carrying food eats from it on the road rather than go hungry.
+            if (a.Hunger > 0.7f && a.CarryKind == 1 && a.Carry >= Meal * 0.5f)
+            {
+                a.Hunger = Math.Max(0, a.Hunger - 0.8f);
+                a.Carry -= Meal * 0.5f;
+                if (a.Carry <= 0.01f) { a.Carry = 0; a.CarryKind = 0; }
+            }
+            if (a.Doing == Doing.Settle)
+            {
+                if (a.PathAt < a.Path.Count) Walk(a);
+                if (a.PathAt >= a.Path.Count) ArriveToSettle(a);
+                continue;
+            }
+
             var c = CityById(a.City);
-            if (c == null || c.Stockpile < 0) { Die(a); continue; }
+            if (c == null || c.Stockpile < 0)
+            {
+                // Their town is gone: they make for the nearest town of their own people, or perish in the wild.
+                c = Cities.Where(o => o.Nation == a.Nation && o.Stockpile >= 0).MinBy(o => (o.X - a.X) * (o.X - a.X) + (o.Y - a.Y) * (o.Y - a.Y));
+                if (c == null) { Die(a); continue; }
+                a.City = c.Id;
+                a.Home = -1;
+                a.Job = Job.None;
+                a.Farm = -1;
+            }
             if (a.PathAt < a.Path.Count) { Walk(a); if (a.PathAt >= a.Path.Count) Arrive(a, c); continue; }
             if (a.Timer > 0)
             {
@@ -83,6 +106,9 @@ public sealed partial class World
             case Job.Woodcutter when NearestForest(c, a) is int tree and >= 0:
                 GoDo(a, Doing.Chop, tree);
                 return;
+            case Job.Fisher when ShoreNear(c, a.Id) is int shore and >= 0:
+                GoDo(a, Doing.Fish, shore);
+                return;
             case Job.Builder when NextSite(c) is { } site:
                 if (site.Wood < WoodCost(site.Kind)) GoDo(a, Doing.Fetch, store, site.Id);
                 else GoDo(a, Doing.Build, Idx(site.X, site.Y), site.Id);
@@ -106,6 +132,9 @@ public sealed partial class World
             case Doing.Chop:
                 if (Terr[a.Target] == (byte)Terrain.Forest) a.Timer = ChopWork;
                 else a.Doing = Doing.Idle;
+                break;
+            case Doing.Fish:
+                a.Timer = FishWork;
                 break;
             case Doing.Fetch:
             {
@@ -154,10 +183,17 @@ public sealed partial class World
                 a.Carry = (float)FarmYield(farm, Nations[c.Nation]);
                 GoDo(a, Doing.Haul, StockpileTile(c));
                 break;
+            case Doing.Fish:
+                a.CarryKind = 1;
+                a.Carry = 1.6f * (1 + 0.1f * Nations[c.Nation].Era);
+                GoDo(a, Doing.Haul, StockpileTile(c));
+                break;
             case Doing.Chop:
                 a.CarryKind = 2;
                 a.Carry = WoodPerChop;
-                if (Terr[a.Target] == (byte)Terrain.Forest && Rng.Chance(0.12)) SetTerrain(a.Target, Terrain.Grass); // the wood is cut down
+                // The wood is cut down; sylvans take only dead wood and fallen branches, and the forest stays.
+                double felling = RaceOf(Nations[c.Nation]).Key == "sylvan" ? 0.02 : 0.12;
+                if (Terr[a.Target] == (byte)Terrain.Forest && Rng.Chance(felling)) SetTerrain(a.Target, Terrain.Grass);
                 GoDo(a, Doing.Haul, StockpileTile(c));
                 break;
             default:
@@ -167,7 +203,7 @@ public sealed partial class World
     }
 
     /// <summary>Sets off on an errand: finds the way there and remembers what it is for.</summary>
-    void GoDo(Agent a, Doing doing, int tile, int site = -1)
+    void GoDo(Agent a, Doing doing, int tile, int site = -1, int maxNodes = 4000)
     {
         a.Doing = doing;
         a.Target = tile;
@@ -175,7 +211,7 @@ public sealed partial class World
         a.Path.Clear();
         a.PathAt = 0;
         int from = TileOf(a);
-        if (from != tile && !FindPath(from, tile, a.Path)) { a.Doing = Doing.Idle; a.Timer = 8; return; }
+        if (from != tile && !FindPath(from, tile, a.Path, maxNodes)) { a.Doing = Doing.Idle; a.Timer = 8; return; }
         // Everyone heads for their own spot on the last tile, so a crowd does not stand on one pixel.
         if (a.Path.Count == 0) a.Path.Add(tile);
     }
@@ -220,14 +256,10 @@ public sealed partial class World
     {
         a.Dead = true;
         if (FarmOf(a) is { } farm) farm.Worker = -1;
+        a.Farm = -1;
     }
 
-    Building? FarmOf(Agent a)
-    {
-        foreach (var b in Buildings)
-            if (b.Kind == BuildingKind.Farm && b.Worker == a.Id && !b.Gone) return b;
-        return null;
-    }
+    Building? FarmOf(Agent a) => a.Farm >= 0 && Buildings[a.Farm] is { Gone: false } f && f.Worker == a.Id ? f : null;
 
     int StockpileTile(City c) => Idx(Buildings[c.Stockpile].X, Buildings[c.Stockpile].Y);
 
@@ -259,7 +291,7 @@ public sealed partial class World
             int x = farm.X + (d == 0 ? 1 : d == 1 ? -1 : 0), y = farm.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
             river = InBounds(x, y) && IsRiver(Idx(x, y));
         }
-        return 1.4 * (Fert((Terrain)Terr[i]) + 0.2) * (river ? 1.25 : 1) * (1 + 0.15 * n.Era);
+        return 1.2 * (FarmSoil(n, (Terrain)Terr[i]) + 0.2) * (river ? 1.25 : 1) * (1 + 0.1 * n.Era);
     }
 
     // ---------------------------------------------------------------- paths
@@ -268,14 +300,14 @@ public sealed partial class World
     int pathStamp;
 
     /// <summary>Breadth-first over land (fording rivers) to <paramref name="goal"/>; the tiles to walk, start excluded.</summary>
-    bool FindPath(int start, int goal, List<int> path)
+    bool FindPath(int start, int goal, List<int> path, int maxNodes = 4000)
     {
         if (++pathStamp == int.MaxValue) { Array.Clear(pathSeen); pathStamp = 1; }
         int qh = 0, qt = 0;
         pathQueue[qt++] = start;
         pathSeen[start] = pathStamp;
         pathPrev[start] = start;
-        while (qh < qt && qt < 4000)
+        while (qh < qt && qt < maxNodes)
         {
             int i = pathQueue[qh++];
             if (i == goal)

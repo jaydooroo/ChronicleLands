@@ -2,9 +2,11 @@
 #   .\play.ps1                 play a new random world
 #   .\play.ps1 -Seed 42        play a specific world
 #   .\play.ps1 -Editor         open the project in the Godot editor
-#   .\play.ps1 -Sandbox        one village of individual people (agent simulation, M0)
+#   .\play.ps1 -Agents         a world of individual people (agent simulation)
+#   .\play.ps1 -Sandbox        one village of individual people, nothing else
 param(
     [switch]$Editor,
+    [switch]$Agents,
     [switch]$Sandbox,
     [UInt64]$Seed = 0
 )
@@ -51,6 +53,7 @@ if ($Editor) { $godotArgs += '--editor' }
 else {
     $userArgs = @()
     if ($Seed -ne 0) { $userArgs += "--seed=$Seed" }
+    if ($Agents) { $userArgs += '--agents' }
     if ($Sandbox) { $userArgs += '--sandbox' }
     if ($userArgs.Count -gt 0) { $godotArgs += @('--') + $userArgs }
 }

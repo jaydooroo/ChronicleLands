@@ -708,7 +708,7 @@ public partial class Main : Node
         lines.Add(World.Data.Terrain[World.Terr[i]].Name + (World.IsRiver(i) ? " · 강 (비옥한 강가)" : "") + res);
         foreach (var r in World.Ruins)
             if (Math.Abs(r.X - tile.X) <= 0 && Math.Abs(r.Y - tile.Y) <= 0)
-                lines.Add($"{r.Name}의 폐허 · {r.Year}년 {r.By}에게 불탔다");
+                lines.Add($"{r.Name}의 폐허 · {r.Year}년 {(r.By.Length > 0 ? $"{r.By}에게 불탔다" : "버려졌다")}");
         if (World.Owner[i] >= 0)
         {
             var owner = World.Nations[World.Owner[i]];

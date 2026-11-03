@@ -343,7 +343,7 @@ public sealed class GroundArt
             used[World.Idx(b.X, b.Y)] = 1;
             if (b.Kind == BuildingKind.Farm)
             {
-                if (b.Done) DrawField(b.X, b.Y);
+                if (b.Done) DrawField(b.X, b.Y, grove: w.RaceOf(n).Key == "sylvan");
                 else DrawSite(b.X, b.Y);
             }
             else
@@ -418,12 +418,12 @@ public sealed class GroundArt
     /// A field of its own size within the tile: wheat or greens in rows, a vegetable patch or a small orchard,
     /// most of them fenced with a gap for the gate.
     /// </summary>
-    void DrawField(int tx, int ty)
+    void DrawField(int tx, int ty, bool grove = false)
     {
         int ox = tx * P, oy = ty * P;
         int x0 = (int)(Rand(tx, ty, 212) * 2), y0 = (int)(Rand(tx, ty, 213) * 2);
         int x1 = P - 1 - (int)(Rand(tx, ty, 214) * 2), y1 = P - 1 - (int)(Rand(tx, ty, 215) * 2);
-        float kind = Rand(tx, ty, 210);
+        float kind = grove ? 0.9f : Rand(tx, ty, 210); // sylvans tend fruit groves, not ploughed rows
         bool rowsAcross = Rand(tx, ty, 211) < 0.5f;
         for (int py = y0 + 1; py < y1; py++)
             for (int px = x0 + 1; px < x1; px++)

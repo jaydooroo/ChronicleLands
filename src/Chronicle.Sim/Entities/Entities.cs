@@ -126,6 +126,12 @@ public sealed class City
     public double Food { get; set; }
     public double Wood { get; set; }
     public List<int> Buildings { get; } = [];
+    /// <summary>No open farmland left within reach: the next generation will have to move on.</summary>
+    public bool LandFull { get; set; }
+    /// <summary>The round until which this town's settlers are still on the road; it sends one party at a time.</summary>
+    public long SettlersOut { get; set; }
+    /// <summary>Dead in the plague now going through the town (−1 when there is none).</summary>
+    public int PlagueDead { get; set; } = -1;
 }
 
 /// <summary>
