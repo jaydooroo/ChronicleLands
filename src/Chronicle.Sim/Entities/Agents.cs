@@ -13,7 +13,7 @@ public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher, Gatherer }
 /// What a person is about: the errand they are walking to, or the work they are doing there.
 /// <see cref="War"/>: away as a soldier; the battle code moves them and they rejoin a town when they come back.
 /// </summary>
-public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle, War, Gather }
+public enum Doing : byte { Idle, Wander, Eat, Farm, Chop, Fetch, Deliver, Build, Haul, Fish, Settle, War, Gather, Raid }
 
 public enum BuildingKind : byte { Stockpile, House, Farm }
 
@@ -68,6 +68,8 @@ public sealed class Agent
     /// <summary>The figure they are on the battlefield while at war, and the enemies they have struck down in all their wars.</summary>
     public Soldier? Soldier;
     public int Kills;
+    /// <summary>The raid they are out on (there and back with the loot), −1 when home.</summary>
+    public int RaidId = -1;
     public readonly List<int> Path = [];
     public int PathAt;
     public bool Dead;

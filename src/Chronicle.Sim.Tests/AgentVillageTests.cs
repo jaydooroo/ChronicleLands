@@ -77,6 +77,7 @@ public class AgentWorldTests
         w.AdvanceYears(300);
         int people = w.Agents.Count(a => !a.Dead);
         Assert.InRange(people, 5000, 10000);
+        Assert.Contains(w.History, e => e.Type == Chronicle.EventType.Raid); // bands cross the borders for grain
         Assert.True(w.Agents.Count(a => !a.Dead && a.Hunger >= 1) < people / 50, "too many starving");
     }
 }
@@ -140,5 +141,28 @@ public class AgentGodPowerTests
         var back = Save.SaveGame.FromJson(Save.SaveGame.From(w).ToJson()).Load(Data);
         Assert.True(back.Options.Agents);
         Assert.Equal(w.StateHash(), back.StateHash());
+    }
+}
+
+public class WorldStateTests
+{
+    static readonly GameData Data = GameData.LoadDefault();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALoadedWorldGoesOnExactlyAsTheSavedOneWould(bool agents)
+    {
+        var w = new World(Data, 21, new WorldOptions(Agents: agents));
+        w.AdvanceYears(150);
+        var file = new MemoryStream();
+        Save.WorldState.Write(w, file);
+        file.Position = 0;
+        var back = Save.WorldState.Read(Data, file);
+        Assert.Equal(w.StateHash(), back.StateHash());
+        w.AdvanceYears(40);
+        back.AdvanceYears(40);
+        Assert.Equal(w.StateHash(), back.StateHash());
+        Assert.Equal(w.History.Count, back.History.Count);
     }
 }

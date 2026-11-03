@@ -14,7 +14,8 @@ namespace ChronicleLands;
 /// </summary>
 public partial class Main : Node
 {
-    const string SavePath = "user://save.json";
+    /// <summary>The save slot; the engine save check (--savetest) uses one of its own so it never touches the player's.</summary>
+    static string SavePath = "user://save.json";
     /// <summary>Zoom a new world opens at: close enough to see people and houses.</summary>
     const float StartZoom = 2.2f;
 
@@ -72,6 +73,8 @@ public partial class Main : Node
     /// <summary>For screenshots: open the border replay on this snapshot.</summary>
     int bordersAtStart = -1;
     bool focusWar;
+    /// <summary>For checking saves in the engine: save after the fast-forward, load it back and print what happened.</summary>
+    bool saveTest, loadedState;
     bool startWhole, demoBattle;
 
     public override void _Ready()
@@ -130,6 +133,7 @@ public partial class Main : Node
                 case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
                 case "--agents": options = options with { Agents = true }; break;
                 case "--sandbox": options = new Chronicle.Sim.Entities.WorldOptions(Agents: true, Sandbox: true); break;
+                case "--savetest": saveTest = true; SavePath = "user://savetest.json"; break;
                 case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
         }
@@ -145,6 +149,11 @@ public partial class Main : Node
             for (int i = 0; i < 40; i++) units.Advance(0.25);
             hud.Refresh();
             OpeningView();
+        }
+        if (saveTest)
+        {
+            ulong before = World.StateHash();
+            GD.Print($"savetest: {Save()} / {Load()} / same world: {World.StateHash() == before} / from state: {loadedState}");
         }
         if (focusZoom > 0 && focusWar) FocusOnWar(focusZoom);
         else if (focusZoom > 0) FocusOnLargestCapital(focusZoom);
@@ -467,17 +476,37 @@ public partial class Main : Node
         map.Selected = Selected;
     }
 
+    /// <summary>The world as it stands, loaded in an instant; the replayable save beside it is the fallback.</summary>
+    static string StatePath => SavePath + ".state";
+
     public string Save()
     {
-        using var f = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
-        if (f == null) return "저장하지 못했습니다: " + FileAccess.GetOpenError();
-        f.StoreString(SaveGame.From(World).ToJson());
+        using (var f = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write))
+        {
+            if (f == null) return "저장하지 못했습니다: " + FileAccess.GetOpenError();
+            f.StoreString(SaveGame.From(World).ToJson());
+        }
+        var state = new MemoryStream();
+        WorldState.Write(World, state);
+        using (var f = FileAccess.Open(StatePath, FileAccess.ModeFlags.Write))
+            f?.StoreBuffer(state.ToArray());
         return $"{World.Year}년 세계를 저장했습니다.";
     }
 
     public string Load()
     {
-        if (!FileAccess.FileExists(SavePath)) return "저장된 세계가 없습니다.";
+        if (!FileAccess.FileExists(SavePath) && !FileAccess.FileExists(StatePath)) return "저장된 세계가 없습니다.";
+        string? why = null;
+        if (FileAccess.FileExists(StatePath))
+        {
+            try
+            {
+                Attach(WorldState.Read(data, new MemoryStream(FileAccess.GetFileAsBytes(StatePath))));
+                loadedState = true;
+                return $"{World.Year}년 세계를 불러왔습니다.";
+            }
+            catch (Exception e) { why = e.Message; } // from an older build: fall back to replaying the history
+        }
         try
         {
             Attach(SaveGame.FromJson(FileAccess.GetFileAsString(SavePath)).Load(data));
@@ -485,7 +514,7 @@ public partial class Main : Node
         }
         catch (Exception e)
         {
-            return "불러오지 못했습니다: " + e.Message;
+            return "불러오지 못했습니다: " + (why ?? e.Message);
         }
     }
 

@@ -39,6 +39,8 @@ public static class EventText
             EventType.ResearchStalled => $"{A}의 학자들이 {Era(e.Text)}{Josa(Era(e.Text), "을", "를")} 눈앞에 두었지만 {J(e.Text2, "이", "가")} 부족해 발전이 멈췄다.",
             EventType.Settled => $"{e.Text}의 젊은이 {e.Count}명이 길을 떠나 {A}의 새 마을 {J(e.City, "을", "를")} 세웠다.",
             EventType.Outbreak => $"{A}의 {J(e.City, "을", "를")} 덮친 역병이 {e.Count}명의 목숨을 앗아갔다.",
+            EventType.Raid => $"{A}의 약탈대가 {B}의 {J(e.City, "을", "를")} 습격해 식량 {e.Num:0}을 빼앗았다."
+                + (e.Count + e.Num2 > 0 ? $" 주민 {e.Count}명이 죽고 약탈자 {e.Num2:0}명이 쓰러졌다." : ""),
             EventType.Abandoned => $"{A}의 {J(e.City, "이", "가")} 텅 비어 버려졌다.",
             EventType.Colony => $"{Aj("이", "가")} 바다를 건너 식민 도시 {J(e.City, "을", "를")} 세웠다.",
             EventType.WarDeclared => $"{Aj("이", "가")} {B}에 전쟁을 선포했다. {e.War}의 시작이다. {WarReason(e)}{(e.City.Length > 0 ? $" 목표는 {e.City}." : "")}",

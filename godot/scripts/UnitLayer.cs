@@ -604,7 +604,8 @@ public partial class UnitLayer : Node2D
             int frame = moving ? Sprites.WalkFrame(animTime, a.Id) : working ? Sprites.ActFrame(animTime * 0.6, a.Id) : 1;
             bool left = moving ? a.Path[a.PathAt] % World.W + 0.5f < pos.X - 0.05f : (a.Id & 1) == 1;
             float scale = world.AgeOf(a) < World.AdultAge ? q * 0.7f : q;
-            var person = Sprites.Person(a.Race, Role.Villager, frame);
+            // Raiders go armed, in their people's war gear.
+            var person = a.RaidId >= 0 ? Sprites.Person(a.Race, Role.Soldier, frame, n.GearTier) : Sprites.Person(a.Race, Role.Villager, frame);
             if (a == Selected) DrawArc(p, MapView.TS * 0.32f, 0, Mathf.Tau, 24, new Color(1, 0.95f, 0.6f, 0.9f), q);
             Sprites.Draw(this, person, p, scale, Palette.Of(n), flip: left);
             if (a.Sick > 0) DrawCircle(p - new Vector2(0, person.Height * scale + q * 2), q * 1.2f, new Color("8fbf3a")); // a sickly green mark

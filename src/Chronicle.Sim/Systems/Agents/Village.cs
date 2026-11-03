@@ -162,6 +162,7 @@ public sealed partial class World
     /// <summary>Monthly household work for every lived-in town.</summary>
     void VillagesMonthly()
     {
+        RaidsMonthly();
         var byCity = new Dictionary<int, List<Agent>>();
         foreach (var a in Agents)
         {
@@ -202,12 +203,15 @@ public sealed partial class World
 
         // Births: plenty of food and a free bed make for many children; a bare larder or a full village, few.
         double foodRoom = Math.Clamp(monthsOfFood / 6, 0, 1), houseRoom = beds > pop ? 1 : 0.15;
+        // The rate is per pair of grown people of the age, not per woman: in a hamlet of twenty, chance alone can
+        // leave few women, and the village would die out for want of a ratio it does not really model.
         int babies = 0;
-        foreach (var mother in people)
+        var mothers = people.Where(a => a.Female && AgeOf(a) is >= 16 and <= 45).ToList();
+        int fertile = people.Count(a => AgeOf(a) is >= 16 and <= 45);
+        for (int k = 0; k < fertile && mothers.Count > 0; k++)
         {
-            if (!mother.Female) continue;
-            double age = AgeOf(mother);
-            if (age < 16 || age > 45 || !Rng.Chance(BirthPerMonth * foodRoom * houseRoom)) continue;
+            if (!Rng.Chance(BirthPerMonth * 0.5 * foodRoom * houseRoom)) continue;
+            var mother = mothers[Rng.Next(mothers.Count)];
             var baby = NewAgent(n, c, mother.X, mother.Y, RoundCount);
             baby.Home = mother.Home;
             baby.Hunger = 0;

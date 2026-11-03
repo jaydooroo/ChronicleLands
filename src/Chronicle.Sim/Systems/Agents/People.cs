@@ -96,6 +96,7 @@ public sealed partial class World
     void Decide(Agent a, City c)
     {
         int store = StockpileTile(c);
+        if (a.RaidId >= 0 && a.CarryKind == 0) LeaveRaid(a); // the raid fell through: back to everyday life
         if (a.CarryKind != 0) { GoDo(a, Doing.Haul, store); return; }
         if (a.Hunger > 0.5f && c.Food >= Meal * 0.5) { GoDo(a, Doing.Eat, store); return; }
         if (AgeOf(a) < AdultAge) { Wander(a, c); return; }
@@ -173,6 +174,10 @@ public sealed partial class World
                 else if (a.CarryKind == 2) c.Wood += a.Carry;
                 a.CarryKind = 0;
                 a.Carry = 0;
+                if (a.RaidId >= 0) LeaveRaid(a);
+                break;
+            case Doing.Raid:
+                ArriveToRaid(a);
                 break;
             case Doing.Wander:
                 a.Doing = Doing.Idle;

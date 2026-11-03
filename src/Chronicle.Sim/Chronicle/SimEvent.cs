@@ -9,7 +9,7 @@ public enum EventType
     GodBless, GodFamine, GodPlague, GodSage, GodDiscord, GodPeace, GodNewTribe,
     AllianceFormed, AllianceJoined, AllianceLeft, AllianceDissolved, CallToArms,
     Mobilized, StoodDown, TechFirst, CityRazed, GodArmy, GodHero, GodSmite, GodQuake, LegendSoldier,
-    Settled, Outbreak, Abandoned,
+    Settled, Outbreak, Abandoned, Raid,
 }
 
 /// <summary>

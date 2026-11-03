@@ -146,6 +146,7 @@ public sealed partial class World
             AllianceDiplomacy();
             Diplomacy();
             RaiseArmies();
+            Raids();
             Rebellions();
             Leaders();
             CollapseCheck();
