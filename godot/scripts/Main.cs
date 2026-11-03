@@ -9,7 +9,8 @@ namespace ChronicleLands;
 /// <summary>
 /// Owns the World and drives it: one tick per game-month, 12 ticks a second at 1× speed, each split into combat rounds.
 /// Command-line user args (after "--"): --seed=N, --years=N (fast-forward), --shot=PATH (save a screenshot and quit),
-/// --speed=N, --focus=ZOOM (centre on the largest capital), --whole (start on the whole map), --mute.
+/// --speed=N, --focus=ZOOM (centre on the largest capital), --whole (start on the whole map), --mute,
+/// --agents (towns lived in by individual people), --sandbox (one such village and nothing else).
 /// </summary>
 public partial class Main : Node
 {
@@ -46,7 +47,10 @@ public partial class Main : Node
     public bool BattleSlowMo { get; private set; } = true;
     public bool InBattleSlowMo => BattleSlowMo && speed > BattleSpeed && Time.GetTicksMsec() / 1000.0 < fightSeenUntil;
     double accumulator, panelTimer, syncTimer;
-    int lastYear, lastDecorYear;
+    int lastYear, lastDecorYear, lastBuildings;
+    Chronicle.Sim.Entities.WorldOptions options = new();
+    /// <summary>Seconds a year takes at 1× in a world of individual people, slow enough to watch them work.</summary>
+    const double AgentYearSeconds = 15;
     bool decorDirty;
 
     bool dragging, dragMoved, painting;
@@ -124,6 +128,8 @@ public partial class Main : Node
                 case "--season": skyAtStart = value; break;
                 case "--borders": bordersAtStart = int.Parse(value); break;
                 case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
+                case "--agents": options = options with { Agents = true }; break;
+                case "--sandbox": options = new Chronicle.Sim.Entities.WorldOptions(Agents: true, Sandbox: true); break;
                 case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
         }
@@ -209,7 +215,7 @@ public partial class Main : Node
         map.AddCue(new Chronicle.Sim.Chronicle.VisualCue(Chronicle.Sim.Chronicle.CueKind.Razed, c.X, c.Y, c.Id, NationA: alive[1].Id, NationB: alive[0].Id));
     }
 
-    public void NewWorld(ulong? seed = null) => Attach(new World(data, seed ?? (ulong)System.Random.Shared.NextInt64()));
+    public void NewWorld(ulong? seed = null) => Attach(new World(data, seed ?? (ulong)System.Random.Shared.NextInt64(), options));
 
     void Attach(World w)
     {
@@ -448,7 +454,7 @@ public partial class Main : Node
         if (speed > 0)
         {
             // One step is a combat round: 12 months a second at 1×, each split into rounds so fights play out smoothly.
-            accumulator += delta * 12 * World.RoundsPerMonth * effectiveSpeed;
+            accumulator += delta * 12 * World.RoundsPerMonth * effectiveSpeed / (World.Options.Agents ? AgentYearSeconds : 1);
             int steps = 0;
             while (accumulator >= 1 && steps < 240 * World.RoundsPerMonth)
             {
@@ -460,6 +466,7 @@ public partial class Main : Node
         AfterTicks();
 
         // Towns are repainted every couple of years (every year at normal speed) and after terrain edits.
+        if (World.BuildingsVersion != lastBuildings) { lastBuildings = World.BuildingsVersion; decorDirty = true; }
         if (decorDirty || World.Year - lastDecorYear >= (speed > 3 ? 2 : 1))
         {
             map.RefreshDecor();
@@ -710,7 +717,7 @@ public partial class Main : Node
         if (World.CityAt[i] >= 0 && World.CityById(World.CityAt[i]) is { } c)
         {
             var n = World.Nations[c.Nation];
-            lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop * 50:N0} / {c.Cap * 50:N0}");
+            lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop * World.PopScale:N0} / {c.Cap * World.PopScale:N0}");
             if (c.Structures.Count > 0)
                 lines.Add("건물: " + string.Join(", ", c.Structures.Select(st => Chronicle.Sim.World.StructureInfo(st.Kind).Name)));
             if (c.Garrison >= 0)

@@ -345,7 +345,7 @@ public partial class MapView : Node2D
         {
             var foot = new Vector2(h.X * TS, h.Y * TS);
             if (!view.HasPoint(foot)) continue;
-            Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]));
+            Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]), h.Alpha);
         }
         // Ruins of burned cities: scorched ground, then the broken walls.
         foreach (var r in world.Ruins)

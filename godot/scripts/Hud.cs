@@ -468,7 +468,7 @@ public partial class Hud : Control
         {
             string war = world.WarsOf(n) > 0 ? $" [color=#{Palette.Hex(Palette.War)}]전쟁[/color]" : "";
             string sel = n.Id == Main.Selected ? "▶ " : "";
-            sb.AppendLine($"{sel}{N(n)}{war}{AllianceTag(n)}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * 50:N0}명")}");
+            sb.AppendLine($"{sel}{N(n)}{war}{AllianceTag(n)}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * world.PopScale:N0}명")}");
         }
         if (alive.Count == 0) sb.Append(Muted("살아남은 문명이 없습니다. 부족 창조로 새 역사를 시작하세요."));
         nations.Text = sb.ToString();
@@ -495,7 +495,7 @@ public partial class Hud : Control
         int top = alive.Count > 0 ? alive.Max(n => n.Era) : 0;
         return $"[b]세계 현황[/b]\n" +
                $"{Muted("국가")} {alive.Count}개   {Muted("도시")} {world.Cities.Count}곳   {Muted("전쟁")} {world.Wars.Count}건\n" +
-               $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop) * 50:N0}\n" +
+               $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop) * world.PopScale:N0}\n" +
                $"{Muted("동맹")} {world.Alliances.Count(a => a.Active)}개   {Muted("지도 위 유닛")} {Main.UnitCount:N0}\n" +
                string.Concat(world.Alliances.Where(a => a.Active).Select(a =>
                    $"[color=#{Palette.Hex(AllianceColor(a))}]⟨{Escape(a.Name)}⟩[/color] {string.Join(", ", a.Members.Select(m => N(world.Nations[m])))}\n")) + "\n" +
@@ -531,7 +531,7 @@ public partial class Hud : Control
         sb.AppendLine(Muted($"{race.Name} · {race.Desc}" + (n.Parent >= 0 ? $" · {world.NameOf(world.Nations[n.Parent])}에서 독립" : "")));
         if (!n.Alive) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]이미 사라진 나라입니다.[/color]");
         sb.AppendLine($"{Muted("지도자")} {n.Leader.Name} ({world.Data.Traits[n.Leader.Trait].Name})");
-        sb.AppendLine($"{Muted("인구")} {n.Pop * 50:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
+        sb.AppendLine($"{Muted("인구")} {n.Pop * world.PopScale:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
         sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}   {Muted("장비")} {GearName(race.Key, n.GearTier)}");
         if (n.Era < world.Data.MaxEra)
         {
@@ -630,7 +630,7 @@ public partial class Hud : Control
         sb.AppendLine($"[font_size=18][b]{Escape(c.Name)}[/b][/font_size] {Muted(capital ? "수도" : "도시")}");
         sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {c.Founded}년 세워짐")}");
         int pct = (int)Math.Clamp(c.Pop / Math.Max(1, c.Cap) * 100, 0, 100);
-        sb.AppendLine($"{Muted("인구")} {c.Pop * 50:N0} / {c.Cap * 50:N0} {Bar(pct, Palette.Peace)}");
+        sb.AppendLine($"{Muted("인구")} {c.Pop * world.PopScale:N0} / {c.Cap * world.PopScale:N0} {Bar(pct, Palette.Peace)}");
         double cap = world.GarrisonCap(c), g = Math.Max(0, c.Garrison);
         bool besieged = world.Tick - c.SiegeTick <= 2;
         sb.AppendLine($"{Muted("수비대")} {LabelLayer.Soldiers(g)} / {LabelLayer.Soldiers(cap)} {Bar((int)Math.Clamp(g / Math.Max(1, cap) * 100, 0, 100), besieged ? Palette.War : Palette.Accent)}");
@@ -731,7 +731,7 @@ public partial class Hud : Control
         var sb = new StringBuilder();
         sb.AppendLine($"[font_size=18][b]{N(n)}[/b][/font_size]");
         sb.AppendLine($"{Muted("존속")} {NationText.Lifespan(world, n)}");
-        sb.AppendLine($"{Muted("전성기")} " + (n.PeakCities > 0 ? $"{n.PeakYear}년 · 도시 {n.PeakCities}곳 · 인구 {n.PeakPop * 50:N0}" : "기록 없음"));
+        sb.AppendLine($"{Muted("전성기")} " + (n.PeakCities > 0 ? $"{n.PeakYear}년 · 도시 {n.PeakCities}곳 · 인구 {n.PeakPop * world.PopScale:N0}" : "기록 없음"));
         sb.AppendLine($"\n[b]역대 지도자[/b]");
         foreach (int pid in n.Rulers.TakeLast(8).Reverse())
         {

@@ -3,9 +3,10 @@ using System.Text;
 using Chronicle.Sim;
 using Chronicle.Sim.Chronicle;
 using Chronicle.Sim.Core;
+using Chronicle.Sim.Entities;
 
 // Runs worlds without a screen and prints what happened, for balance work.
-//   chronicle-headless [--seed N] [--years N] [--runs N] [--data DIR] [--csv FILE] [--story]
+//   chronicle-headless [--seed N] [--years N] [--runs N] [--data DIR] [--csv FILE] [--story] [--agents] [--sandbox]
 
 Console.OutputEncoding = Encoding.UTF8;
 var opts = Options.Parse(args);
@@ -17,7 +18,7 @@ for (int run = 0; run < opts.Runs; run++)
 {
     ulong seed = opts.Seed + (ulong)run;
     var sw = Stopwatch.StartNew();
-    var w = new World(data, seed);
+    var w = new World(data, seed, new WorldOptions(opts.Agents || opts.Sandbox, opts.Sandbox));
     Console.WriteLine($"== seed {seed} ==");
     Console.WriteLine($"   rivers: {Enumerable.Range(0, World.N).Count(w.IsRiver)} tiles, {Enumerable.Range(0, World.N).Count(i => w.IsRiver(i) && w.RiverFlow[i] == 1)} sources, longest {Enumerable.Range(0, World.N).Max(i => (int)w.RiverFlow[i])}");
     for (int y = 0; y < opts.Years; y++)
@@ -36,6 +37,7 @@ for (int run = 0; run < opts.Runs; run++)
             }
         }
         else w.AdvanceYears(1);
+        if (w.Options.Agents && w.Year % 10 == 0) PrintVillages(w);
         if (w.Year % 100 == 0 || y == opts.Years - 1) PrintCentury(w);
         if (csv != null && w.Year % 10 == 0) WriteCsv(csv, w);
     }
@@ -78,6 +80,15 @@ static void PrintCentury(World w)
     Console.WriteLine($"   {w.Year,4}y  nations {alive.Count}/{w.Nations.Count}  cities {w.Cities.Count}  wars {w.Wars.Count}  armies {w.Armies.Count}  {byRace}");
 }
 
+static void PrintVillages(World w)
+{
+    int people = w.Agents.Count(a => !a.Dead), children = w.Agents.Count(a => !a.Dead && w.AgeOf(a) < World.AdultAge);
+    var jobs = w.Agents.Where(a => !a.Dead).GroupBy(a => a.Job).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
+    var built = w.Buildings.Where(b => b.Done && !b.Gone).GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
+    var hungry = w.Agents.Count(a => !a.Dead && a.Hunger >= 1);
+    Console.WriteLine($"   {w.Year,4}y  people {people} (children {children}, starving {hungry})  food {w.Cities.Sum(c => c.Food):0}  wood {w.Cities.Sum(c => c.Wood):0}  | {string.Join(", ", jobs)} | {string.Join(", ", built)}");
+}
+
 static void WriteCsv(StreamWriter csv, World w)
 {
     var alive = w.Nations.Where(n => n.Alive).ToList();
@@ -94,6 +105,8 @@ sealed class Options
     public string? Csv;
     public bool Story;
     public bool Check;
+    public bool Agents;
+    public bool Sandbox;
 
     public static Options Parse(string[] args)
     {
@@ -110,6 +123,8 @@ sealed class Options
                 case "--csv": o.Csv = Next(); break;
                 case "--story": o.Story = true; break;
                 case "--check": o.Check = true; break;
+                case "--agents": o.Agents = true; break;
+                case "--sandbox": o.Sandbox = true; break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
         }

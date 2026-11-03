@@ -1,5 +1,6 @@
 using Chronicle.Sim;
 using Chronicle.Sim.Core;
+using Chronicle.Sim.Entities;
 using Godot;
 
 namespace ChronicleLands;
@@ -285,6 +286,11 @@ public sealed class GroundArt
         foreach (var c in w.Cities)
         {
             var n = w.Nations[c.Nation];
+            if (c.Stockpile >= 0)
+            {
+                PaintVillage(c, n);
+                continue;
+            }
             int houses = Mathf.Clamp((int)(c.Pop / 28), 1, 16);
             int fields = Mathf.Clamp((int)(c.Pop / 40), 0, 10);
             bool Free(int x, int y)
@@ -325,6 +331,38 @@ public sealed class GroundArt
             }
         }
         Houses.Sort((a, b) => a.Y.CompareTo(b.Y));
+    }
+
+    /// <summary>A lived-in town: its fields, houses and building sites exactly where its people put them.</summary>
+    void PaintVillage(City c, Nation n)
+    {
+        foreach (int id in c.Buildings)
+        {
+            var b = w.Buildings[id];
+            if (b.Gone || b.Kind == BuildingKind.Stockpile) continue;
+            used[World.Idx(b.X, b.Y)] = 1;
+            if (b.Kind == BuildingKind.Farm)
+            {
+                if (b.Done) DrawField(b.X, b.Y);
+                else DrawSite(b.X, b.Y);
+            }
+            else
+            {
+                if (!b.Done) DrawSite(b.X, b.Y);
+                Houses.Add(new HouseSpot(b.X + 0.5f, b.Y + 0.85f, n.Race, n.Id, b.Variant, b.Done ? 1 : 0.35f));
+            }
+        }
+    }
+
+    /// <summary>A building site: the plot marked out with stakes and planks laid ready.</summary>
+    void DrawSite(int tx, int ty)
+    {
+        int ox = tx * P, oy = ty * P;
+        var stake = new Color("6a4a2c");
+        for (int py = 1; py < P - 1; py++)
+            for (int px = 1; px < P - 1; px++)
+                PutDecor(ox + px, oy + py, (px == 1 || py == 1 || px == P - 2 || py == P - 2) && (px + py) % 2 == 0 ? stake : Soil with { A = 0.55f });
+        for (int px = 2; px < 6; px++) PutDecor(ox + px, oy + 5, Plank);
     }
 
     readonly HashSet<int> roadTiles = [];
@@ -421,4 +459,4 @@ public sealed class GroundArt
     }
 }
 
-public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant);
+public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant, float Alpha = 1);

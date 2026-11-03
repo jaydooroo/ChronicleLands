@@ -154,6 +154,14 @@ public partial class UnitLayer : Node2D
     /// <summary>Drops units whose home changed hands and tops each city up to its share of farmers and traders.</summary>
     public void Sync()
     {
+        if (world.Options.Agents)
+        {
+            // Every walker on the map is a real person from the simulation; nothing is made up for show.
+            units.Clear();
+            guards.Clear();
+            drills.Clear();
+            return;
+        }
         var farmers = new Dictionary<int, int>();
         var traders = new Dictionary<int, int>();
         var patrols = new Dictionary<int, int>();
@@ -348,10 +356,23 @@ public partial class UnitLayer : Node2D
     }
 
     /// <summary>Moves units; <paramref name="ts"/> is game-seconds (real seconds times speed).</summary>
+    /// <summary>Where each person is drawn: eased towards where the simulation has them, so steps between rounds glide.</summary>
+    readonly Dictionary<int, Vector2> shown = [];
+
     public void Advance(double ts)
     {
         if (ts <= 0) return;
         animTime += ts;
+        if (world.Options.Agents)
+        {
+            float k = 1 - Mathf.Exp(-(float)ts * 6);
+            foreach (var a in world.Agents)
+            {
+                var at = new Vector2(a.X, a.Y);
+                shown[a.Id] = shown.TryGetValue(a.Id, out var p) && p.DistanceSquaredTo(at) < 4 ? p.Lerp(at, k) : at;
+            }
+            if (shown.Count > world.Agents.Count * 2) shown.Clear();
+        }
         foreach (var u in units)
         {
             if (u.Dead) continue;
@@ -494,6 +515,8 @@ public partial class UnitLayer : Node2D
             }
         }
 
+        if (world.Options.Agents && s >= 3) DrawPeople(zoom, area);
+
         foreach (var u in units)
         {
             var p = u.Pos * MapView.TS;
@@ -548,6 +571,36 @@ public partial class UnitLayer : Node2D
                     }
                     DrawRect(new Rect2(p.X - q * 4f, p.Y - q * 3f, q * 3f, q * 2.5f), new Color("c9a46a"));
                     break;
+            }
+        }
+    }
+
+    static readonly Color Firewood = new("8a5a32"), Sheaf = new("d8c060");
+
+    /// <summary>
+    /// The villagers, back to front: walking where they are going, swinging hoe or axe at work, children smaller,
+    /// and whatever they carry home on their shoulder.
+    /// </summary>
+    void DrawPeople(float zoom, Rect2 area)
+    {
+        float q = MapView.PersonPixel(zoom);
+        foreach (var a in world.Agents.Where(a => !a.Dead).OrderBy(a => shown.GetValueOrDefault(a.Id, new Vector2(a.X, a.Y)).Y))
+        {
+            var pos = shown.GetValueOrDefault(a.Id, new Vector2(a.X, a.Y));
+            var p = pos * MapView.TS;
+            if (!area.HasPoint(p)) continue;
+            var n = world.Nations[a.Nation];
+            bool moving = a.PathAt < a.Path.Count;
+            bool working = a.Timer > 0 && a.Doing is Doing.Farm or Doing.Chop or Doing.Build;
+            int frame = moving ? Sprites.WalkFrame(animTime, a.Id) : working ? Sprites.ActFrame(animTime * 0.6, a.Id) : 1;
+            bool left = moving ? a.Path[a.PathAt] % World.W + 0.5f < pos.X - 0.05f : (a.Id & 1) == 1;
+            float scale = world.AgeOf(a) < World.AdultAge ? q * 0.7f : q;
+            var person = Sprites.Person(n.Race, Role.Villager, frame);
+            Sprites.Draw(this, person, p, scale, Palette.Of(n), flip: left);
+            if (a.CarryKind != 0)
+            {
+                float h = person.Height * scale;
+                DrawRect(new Rect2(p.X - scale * 3, p.Y - h - scale * 2.5f, scale * 6, scale * 2.5f), a.CarryKind == 1 ? Sheaf : Firewood);
             }
         }
     }

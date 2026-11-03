@@ -71,10 +71,12 @@ public sealed partial class World
 
     public const int HistoryLimit = 6000;
 
-    public World(GameData data, ulong seed)
+    public World(GameData data, ulong seed, WorldOptions? options = null)
     {
         Data = data;
         Seed = seed;
+        Options = options ?? new WorldOptions();
+        Array.Fill(BuildingAt, -1);
         FirstEra = new FirstRecord?[data.Eras.Length];
         Array.Fill(Owner, (short)-1);
         Array.Fill(CityAt, -1);
@@ -82,7 +84,8 @@ public sealed partial class World
         WorldGen.Generate(this, seed);
         Rng = new SimRng(seed ^ 0x5EED_F00D_CAFEUL);
         raceRules = data.Races.Select(r => RaceRules.For(r.Key)).ToArray();
-        SpawnInitialTribes();
+        if (Options.Sandbox) SpawnSandboxVillage();
+        else SpawnInitialTribes();
         ComputeStats();
         Emit(new SimEvent { Year = Year, Type = EventType.WorldCreated, Importance = 1, Count = Nations.Count });
         SnapshotBorders();
@@ -110,7 +113,9 @@ public sealed partial class World
                 Year++;
                 Yearly();
             }
+            if (Options.Agents) VillagesMonthly();
         }
+        if (Options.Agents) AgentRound();
         SoldierRound();
         RoundCount++;
         Round = (Round + 1) % RoundsPerMonth;
@@ -132,6 +137,19 @@ public sealed partial class World
 
     void Yearly()
     {
+        if (Options.Agents)
+        {
+            // Lived-in towns grow, build and feed themselves; for now the nations only research, claim land and crown leaders.
+            ComputeStats();
+            Research();
+            Expand();
+            Leaders();
+            ComputeStats();
+            TrackPeaks();
+            if (Year % 10 == 0) TakeSnapshot();
+            if (Year % 5 == 0) SnapshotBorders();
+            return;
+        }
         ComputeStats();
         GrowCities();
         Construct();
@@ -337,6 +355,7 @@ public sealed partial class World
             ClaimRadius(n, cx, cy, 2);
             n.Cities.Add(c);
             n.NCity = 1;
+            if (Options.Agents) FoundVillage(c, 12);
         }
         if (era > 0) GrantTechsUpTo(n, era);
         return n;
@@ -385,6 +404,31 @@ public sealed partial class World
                 }
     }
 
+    /// <summary>One human village on the best open farmland with woods nearby, for watching a village grow on its own.</summary>
+    void SpawnSandboxVillage()
+    {
+        int race = Array.FindIndex(Data.Races, r => r.Key == "human");
+        int best = -1;
+        double bestScore = double.MinValue;
+        for (int y = 12; y < H - 12; y++)
+            for (int x = 12; x < W - 12; x++)
+            {
+                if (Terr[Idx(x, y)] != (byte)Terrain.Grass) continue;
+                double fert = 0, wood = 0;
+                for (int dy = -6; dy <= 6; dy++)
+                    for (int dx = -6; dx <= 6; dx++)
+                    {
+                        var t = (Terrain)Terr[Idx(x + dx, y + dy)];
+                        if (t == Terrain.Forest) wood++;
+                        else fert += Fert(t);
+                    }
+                double score = fert + Math.Min(wood, 30) * 0.8;
+                if (score > bestScore) { bestScore = score; best = Idx(x, y); }
+            }
+        var n = MakeNation(race, best % W, best / W);
+        Emit(EventType.TribeFounded, 1, n, text: Data.Terrain[Terr[best]].Name, text2: Data.Races[race].Name);
+    }
+
     // ---------------------------------------------------------------- determinism
 
     /// <summary>Hash of everything that drives future ticks. Two worlds with equal hashes will keep evolving identically.</summary>
@@ -399,6 +443,9 @@ public sealed partial class World
         foreach (var n in Nations) { Mix(n.Alive ? 1UL : 0UL); Mix((ulong)n.Era); Mix((ulong)(n.AllianceId + 1)); Mix((ulong)BitConverter.DoubleToInt64Bits(n.Rp)); Mix((ulong)n.Techs.Count); Mix((ulong)n.Veterans.Count); }
         foreach (var a in Armies) { Mix((ulong)a.Id); Mix((ulong)Idx(a.X, a.Y)); Mix((ulong)BitConverter.DoubleToInt64Bits(a.Str)); }
         foreach (var s in Soldiers) { Mix((ulong)s.Id); Mix((ulong)BitConverter.SingleToInt32Bits(s.X)); Mix((ulong)BitConverter.SingleToInt32Bits(s.Hp)); }
+        foreach (var a in Agents) { Mix((ulong)a.Id); Mix((ulong)BitConverter.SingleToInt32Bits(a.X)); Mix((ulong)BitConverter.SingleToInt32Bits(a.Y)); Mix((ulong)a.Job); }
+        foreach (var c in Cities) { Mix((ulong)BitConverter.DoubleToInt64Bits(c.Food)); Mix((ulong)BitConverter.DoubleToInt64Bits(c.Wood)); }
+        Mix((ulong)Buildings.Count);
         Mix((ulong)Round);
         Mix((ulong)Ruins.Count);
         Mix(Rng.Fingerprint);

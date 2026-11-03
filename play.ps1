@@ -2,8 +2,10 @@
 #   .\play.ps1                 play a new random world
 #   .\play.ps1 -Seed 42        play a specific world
 #   .\play.ps1 -Editor         open the project in the Godot editor
+#   .\play.ps1 -Sandbox        one village of individual people (agent simulation, M0)
 param(
     [switch]$Editor,
+    [switch]$Sandbox,
     [UInt64]$Seed = 0
 )
 
@@ -46,6 +48,11 @@ if ($newestArt -and (-not (Test-Path $stamp) -or (Get-Item $stamp).LastWriteTime
 
 $godotArgs = @('--path', "`"$(Join-Path $root 'godot')`"")
 if ($Editor) { $godotArgs += '--editor' }
-elseif ($Seed -ne 0) { $godotArgs += @('--', "--seed=$Seed") }
+else {
+    $userArgs = @()
+    if ($Seed -ne 0) { $userArgs += "--seed=$Seed" }
+    if ($Sandbox) { $userArgs += '--sandbox' }
+    if ($userArgs.Count -gt 0) { $godotArgs += @('--') + $userArgs }
+}
 Write-Host "Starting Godot..."
 Start-Process -FilePath $godot.FullName -ArgumentList $godotArgs
