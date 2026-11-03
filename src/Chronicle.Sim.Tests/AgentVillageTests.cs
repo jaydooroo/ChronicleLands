@@ -6,7 +6,7 @@ namespace Chronicle.Sim.Tests;
 public class AgentVillageTests
 {
     static readonly GameData Data = GameData.LoadDefault();
-    static World Sandbox(ulong seed) => new(Data, seed, new WorldOptions(Agents: true, Sandbox: true));
+    static World Sandbox(ulong seed) => new(Data, seed, new WorldOptions(Sandbox: true));
 
     [Fact]
     public void SandboxVillageGrowsAndBuildsOnItsOwn()
@@ -55,7 +55,7 @@ public class AgentWorldTests
     [Fact]
     public void SettlersSpreadTheTribesIntoManyVillages()
     {
-        var w = new World(Data, 21, new WorldOptions(Agents: true));
+        var w = new World(Data, 21);
         int start = w.Cities.Count;
         w.AdvanceYears(150);
         Assert.True(w.Cities.Count > start * 3, $"{w.Cities.Count} towns from {start}");
@@ -73,7 +73,7 @@ public class AgentWorldTests
     public void WorldPopulationSettlesBetweenFiveAndTenThousand()
     {
         // No cap anywhere: the land, the birth rate and plague hold the world in this band once it has filled up.
-        var w = new World(Data, 7, new WorldOptions(Agents: true));
+        var w = new World(Data, 7);
         w.AdvanceYears(300);
         int people = w.Agents.Count(a => !a.Dead);
         Assert.InRange(people, 5000, 10000);
@@ -89,7 +89,7 @@ public class AgentWarTests
     [Fact]
     public void SoldiersAreVillagersWhoFallForGoodOrComeHome()
     {
-        var w = new World(Data, 7, new WorldOptions(Agents: true));
+        var w = new World(Data, 7);
         w.AdvanceYears(150);
         // Set the two biggest peoples at war and let it run.
         var big = w.Nations.Where(n => n.Alive).OrderByDescending(n => n.Pop).ToList();
@@ -128,7 +128,7 @@ public class AgentGodPowerTests
     [Fact]
     public void PlagueAndQuakeStrikeRealPeopleAndSavesReplayTheWorld()
     {
-        var w = new World(Data, 11, new WorldOptions(Agents: true));
+        var w = new World(Data, 11);
         w.AdvanceYears(120);
         var c = w.Cities.OrderByDescending(x => x.Pop).First();
         Assert.True(w.Apply(GodPower.Plague, c.X, c.Y).Ok);
@@ -139,7 +139,6 @@ public class AgentGodPowerTests
         w.AdvanceYears(10);
 
         var back = Save.SaveGame.FromJson(Save.SaveGame.From(w).ToJson()).Load(Data);
-        Assert.True(back.Options.Agents);
         Assert.Equal(w.StateHash(), back.StateHash());
     }
 }
@@ -148,12 +147,10 @@ public class WorldStateTests
 {
     static readonly GameData Data = GameData.LoadDefault();
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ALoadedWorldGoesOnExactlyAsTheSavedOneWould(bool agents)
+    [Fact]
+    public void ALoadedWorldGoesOnExactlyAsTheSavedOneWould()
     {
-        var w = new World(Data, 21, new WorldOptions(Agents: agents));
+        var w = new World(Data, 21);
         w.AdvanceYears(150);
         var file = new MemoryStream();
         Save.WorldState.Write(w, file);

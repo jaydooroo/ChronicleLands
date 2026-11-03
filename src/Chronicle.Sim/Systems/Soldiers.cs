@@ -24,12 +24,13 @@ public sealed partial class World
     readonly Dictionary<int, Army> armyById = [];
 
     /// <summary>
-    /// A new army of figures standing at <paramref name="src"/>. In a world of individual people,
-    /// <paramref name="conscript"/> is the share of the town's grown men and women called up, each one a soldier.
+    /// A new army of figures standing at <paramref name="src"/>: <paramref name="conscript"/> is the share of the
+    /// town's grown men and women called up, each one a soldier. Without it the army is <paramref name="str"/> in
+    /// soldiers nobody at home will miss (rebels, hordes on the move).
     /// </summary>
     Army NewArmy(Nation n, int enemy, City src, double str, ArmyState state, int general, double conscript = 0)
     {
-        var recruits = Options.Agents && conscript > 0 ? Conscripts(src, conscript) : null;
+        var recruits = conscript > 0 ? Conscripts(src, conscript) : null;
         if (recruits != null) str = recruits.Count * PersonHp(n);
         var a = new Army
         {
@@ -117,27 +118,26 @@ public sealed partial class World
         if (c.Garrison < 0) c.Garrison = GarrisonCap(c);
         var list = new List<Soldier>();
         garrisons[c.Id] = list;
-        // With individual people the townsfolk themselves take to the walls.
-        var defenders = Options.Agents ? Conscripts(c, WallShare(c)) : null;
-        if (defenders == null && c.Garrison < 0.5) return;
-        int count = defenders?.Count ?? Math.Clamp((int)Math.Round(c.Garrison / SoldierStr), 1, MaxGarrisonSoldiers);
+        // The townsfolk themselves take to the walls.
+        var defenders = Conscripts(c, WallShare(c));
+        int count = defenders.Count;
         if (count == 0) return;
-        float hp = defenders != null ? (float)PersonHp(Nations[c.Nation]) : (float)(c.Garrison / count), atk = hp * AtkShare * Forged(Nations[c.Nation]);
+        float hp = (float)PersonHp(Nations[c.Nation]), atk = hp * AtkShare * Forged(Nations[c.Nation]);
         for (int k = 0; k < count; k++)
         {
             var (ox, oy) = WallSpot(k, count);
             int sid = nextSoldierId++;
-            var person = defenders?[k];
+            var person = defenders[k];
             var s = new Soldier
             {
-                Id = sid, Name = person?.Name ?? SoldierName(Nations[c.Nation], sid), Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year,
-                X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk, Person = person, Kills = person?.Kills ?? 0,
+                Id = sid, Name = person.Name, Nation = c.Nation, City = c.Id, Slot = k, Enlisted = Year,
+                X = c.X + 0.5f + ox, Y = c.Y + 0.5f + oy, MaxHp = hp, Hp = hp, Atk = atk, Person = person, Kills = person.Kills,
             };
             s.PrevX = s.X;
             s.PrevY = s.Y;
             list.Add(s);
             Soldiers.Add(s);
-            if (person != null) TakeUpArms(person, s);
+            TakeUpArms(person, s);
         }
     }
 

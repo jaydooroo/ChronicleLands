@@ -18,7 +18,6 @@ public partial class MapView : Node2D
     const int PaletteSize = 2048;
 
     public Camera2D Cam { get; set; } = null!;
-    public UnitLayer Units { get; set; } = null!;
     public Font Font { get; set; } = null!;
     public Vector2I? Hover { get; set; }
     /// <summary>How far the current month has progressed, for smooth army movement.</summary>
@@ -287,8 +286,7 @@ public partial class MapView : Node2D
             }
             var n = world.Nations[c.Nation];
             var rect = CityRect(c, zoom);
-            bool settling = Units.Settling.Contains(c.Id);
-            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n), settling ? 0.45f : 1f);
+            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n));
             if (c.Has(StructureKind.Walls))
                 Sprites.Draw(this, Sprites.Walls(n.Race), new Vector2(rect.GetCenter().X, rect.End.Y + BuildingPixel(zoom) * 2), BuildingPixel(zoom), Palette.Of(n));
             if (siegeAt.TryGetValue(c.Id, out double st) && now - st < 1.5)

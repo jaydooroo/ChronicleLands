@@ -115,8 +115,7 @@ public sealed partial class World
                 foreach (var c in cs)
                 {
                     c.FamineUntil = Year + 6;
-                    if (Options.Agents) c.Food *= 0.3; // the larder rots; the fields wither until the famine ends
-                    else c.Pop *= 0.75;
+                    c.Food *= 0.3; // the larder rots; the fields wither until the famine ends
                 }
                 Emit(EventType.GodFamine, 1, null, city: cs[0].Name);
                 return new(true, "");
@@ -127,19 +126,10 @@ public sealed partial class World
                 if (origin == null || Math.Sqrt((origin.X - x) * (origin.X - x) + (origin.Y - y) * (origin.Y - y)) > 5)
                     return new(false, "도시 가까이를 클릭하세요.");
                 int hit = 1;
-                if (Options.Agents)
-                {
-                    // The sickness itself is let loose; it spreads and kills as any plague does.
-                    Infect(origin, 0.3);
-                    foreach (var c in Within(origin.X, origin.Y, 14))
-                        if (c != origin && Rng.Chance(0.55)) { Infect(c, 0.1); hit++; }
-                }
-                else
-                {
-                    origin.Pop *= 0.5;
-                    foreach (var c in Within(origin.X, origin.Y, 14))
-                        if (c != origin && Rng.Chance(0.55)) { c.Pop *= 0.6; hit++; }
-                }
+                // The sickness itself is let loose; it spreads and kills as any plague does.
+                Infect(origin, 0.3);
+                foreach (var c in Within(origin.X, origin.Y, 14))
+                    if (c != origin && Rng.Chance(0.55)) { Infect(c, 0.1); hit++; }
                 Emit(EventType.GodPlague, 1, Nations[origin.Nation], city: origin.Name, count: hit);
                 return new(true, "");
             }
@@ -293,7 +283,6 @@ public sealed partial class World
                 }
                 if (hit != null)
                 {
-                    hit.Pop *= 0.92;
                     Cues.Add(new VisualCue(CueKind.Sacked, hit.X, hit.Y, hit.Id, NationA: hit.Nation, NationB: hit.Nation));
                 }
                 var victims = struck.GroupBy(s => s.Nation).OrderByDescending(g => g.Count()).FirstOrDefault();
@@ -322,15 +311,11 @@ public sealed partial class World
                 foreach (var c in hit)
                 {
                     c.Structures.RemoveAll(st => st.Kind == StructureKind.Walls || Rng.Chance(0.35));
-                    if (Options.Agents)
-                    {
-                        // Houses come down on the people inside them.
-                        foreach (int id in c.Buildings.ToList())
-                            if (Buildings[id] is { Kind: BuildingKind.House, Gone: false } house && Rng.Chance(0.3)) Destroy(house);
-                        foreach (var a in Agents)
-                            if (!a.Dead && a.City == c.Id && a.Doing != Doing.War && Rng.Chance(0.12)) Die(a);
-                    }
-                    else c.Pop *= 0.88;
+                    // Houses come down on the people inside them.
+                    foreach (int id in c.Buildings.ToList())
+                        if (Buildings[id] is { Kind: BuildingKind.House, Gone: false } house && Rng.Chance(0.3)) Destroy(house);
+                    foreach (var a in Agents)
+                        if (!a.Dead && a.City == c.Id && a.Doing != Doing.War && Rng.Chance(0.12)) Die(a);
                     c.Garrison = Math.Max(0, c.Garrison * 0.5);
                     if (garrisons.TryGetValue(c.Id, out var men)) foreach (var s in men) s.Hp *= 0.5f;
                 }

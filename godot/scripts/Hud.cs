@@ -13,7 +13,7 @@ public partial class Hud : Control
 {
     static readonly (Tool tool, string label, string color, string hint)[] Tools =
     [
-        (Tool.Inspect, "살펴보기", "e8e2d2", "끌어서 이동, 휠로 확대. 작은 사람은 농부, 수레는 상인, 깃발 든 무리는 군대입니다."),
+        (Tool.Inspect, "살펴보기", "e8e2d2", "끌어서 이동, 휠로 확대. 지도 위 사람은 모두 진짜 주민입니다. 사람을 클릭하면 그 사람의 하루를 볼 수 있습니다."),
         (Tool.Bless, "풍요", "9fd46a", "클릭한 곳 주변 도시의 식량 한도가 25년 동안 크게 오릅니다."),
         (Tool.Famine, "기근", "c99a3a", "클릭한 곳 주변 도시의 인구가 줄고 6년 동안 식량이 부족해집니다."),
         (Tool.Plague, "역병", "9b6fc0", "클릭한 도시에서 역병이 시작되어 주변으로 번집니다."),
@@ -48,7 +48,7 @@ public partial class Hud : Control
     Label yearLabel = null!, hint = null!, tipLabel = null!;
     PanelContainer tipBox = null!;
     RichTextLabel detail = null!, nations = null!, chronicle = null!, historyText = null!;
-    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, tabPerson = null!, soundButton = null!, slowButton = null!, musicButton = null!, peopleButton = null!;
+    Button tabNow = null!, tabHistory = null!, tabTech = null!, tabCity = null!, tabUnit = null!, tabPerson = null!, soundButton = null!, slowButton = null!, musicButton = null!;
     Label slowLabel = null!, skyLabel = null!;
     readonly List<Button> speedButtons = [], toolButtons = [];
     OptionButton raceSelect = null!;
@@ -75,7 +75,7 @@ public partial class Hud : Control
 
     const string HelpText =
         "[font_size=22][b]이 세계는 어떻게 돌아가나요?[/b][/font_size]\n\n" +
-        "[b]1년 = 12개월.[/b] 1× 속도에서 1초가 1년, ¼×에서는 4초가 1년입니다. 군대는 매달, 경제·연구·외교는 매년 움직입니다.\n\n" +
+        "[b]1년 = 12개월.[/b] 1× 속도에서 15초가 1년, 10×에서는 1.5초가 1년입니다. 사람들은 매 순간 걷고 일하고, 마을은 매달, 연구·외교는 매년 움직입니다.\n\n" +
         "[b]계절과 날씨[/b]: 봄엔 들판이 짙푸르고, 가을엔 숲이 물들고, 겨울엔 북쪽부터 눈이 덮입니다. 비, 눈, 낙엽, 폭풍우가 계절에 맞게 지나갑니다. 계절은 약 48초에 한 바퀴 도는 분위기 연출이라 역사에는 영향이 없습니다.\n\n" +
         "[font_size=17][b]군대와 전쟁[/b][/font_size]\n" +
         "• [b]상비군[/b]: 평소에도 군대가 보입니다. 도시마다 창병이 지키고(수도 3명, 국경 도시 2명), 수도 옆에서는 병사들이 줄 맞춰 [b]훈련[/b]하며, 국경 도시의 [b]순찰대[/b]가 국경선을 따라 걷습니다. 사이가 나쁜 이웃과 맞닿은 국경에는 순찰대가 더 많습니다. 강한 나라일수록 훈련대와 순찰대가 큽니다.\n" +
@@ -84,7 +84,7 @@ public partial class Hud : Control
         "• [b]전쟁 목표[/b]: 선전포고와 함께 노리는 도시 1~2곳이 정해집니다. 지도에서 [b]빨간 고리[/b]가 깜빡이는 도시입니다. 공격군은 목표로 행군하고, 방어군은 목표 앞을 지킵니다(파란 [b]방어[/b] 깃발, 방어 시 전투력 +25%).\n" +
         "• [b]전투[/b]: 군대는 병사 하나하나로 이루어져 있습니다. 적과 마주치면 병사마다 가장 가까운 적을 골라 달려들어 싸우고, 체력(머리 위 막대)이 다한 병사는 쓰러집니다. 병사의 절반 이상을 잃은 군대는 [b]흰 깃발을 내리고 퇴각[/b]합니다(회색 점선). 지형과 자기 영토, 방어 자세가 유리함을 줍니다.\n" +
         "• [b]공성[/b]: 도시마다 [b]수비대[/b]가 있습니다(인구·시대·수도일수록 많음, 평화 시 천천히 다시 채워짐). 적이 도시에 닿으면 수비대가 성벽에 나와 맞서 싸우고, 도시 아래에 남은 수비대 수가 표시됩니다. [b]마지막 수비병이 쓰러지면 함락[/b]됩니다. 성벽 위 병사는 잘 죽지 않고, 산 위 도시(특히 바위족 요새)는 훨씬 단단합니다. 공격군이 너무 약해지면 포위를 풉니다.\n" +
-        "• [b]바다[/b]: 군대는 [b]항구[/b]가 있는 나라만 바다를 건널 수 있습니다(얕은 바다는 4시대, 먼바다는 6시대부터). 바다에서는 병사들이 배에 올라 함대로 항해합니다. 군대는 군함(6시대부터는 증기선·빛나는 잎배·철갑선·철 갤리선)을, 상인과 개척민은 상선을 타고, 항구 앞바다에서는 고깃배가 그물을 내립니다. 배 모양은 종족마다 다릅니다.\n" +
+        "• [b]바다[/b]: 군대는 [b]항구[/b]가 있는 나라만 바다를 건널 수 있습니다(얕은 바다는 4시대, 먼바다는 6시대부터). 바다에서는 병사들이 배에 올라 함대로 항해합니다. 군대는 군함(6시대부터는 증기선·빛나는 잎배·철갑선·철 갤리선)을 탑니다. 배 모양은 종족마다 다릅니다.\n" +
         "• [b]약탈과 폐허[/b]: 함락된 도시는 한동안 불길과 연기에 휩싸입니다. 대이동 중인 엄니족 무리는 작은 도시를 불태워 [b]폐허[/b]로 만들기도 합니다. 폐허에서는 연기가 오르고, 누군가 그 자리에 새 도시를 세울 때까지 남아 있습니다.\n" +
         "• [b]베테랑[/b]: 적을 쓰러뜨린 병사는 계급이 오릅니다. 3명이면 [b]숙련병[/b](은빛 갈매기 하나), 8명이면 [b]정예병[/b](둘), 15명이면 [b]전설[/b](금별). 계급마다 공격력 +10%, 오를 때 체력이 회복됩니다. 살아서 귀환한 베테랑은 나라의 베테랑 명단에 남았다가 다음 전쟁에 다시 출정합니다.\n" +
         "• [b]전사[/b]: 쓰러진 병사는 잠시 누워 있다가 사라집니다. 전사자는 연대기의 전쟁 기록에 쌓입니다.\n" +
@@ -232,13 +232,6 @@ public partial class Hud : Control
         AddButton(row, "여기까지의 역사", OpenHistory);
         AddButton(row, "저장", () => Flash(Main.Save()));
         AddButton(row, "불러오기", () => Flash(Main.Load()));
-        peopleButton = new Button
-        {
-            Text = "개인 단위 끔", FocusMode = FocusModeEnum.None,
-            TooltipText = "켜면 다음 새 세계부터 모든 사람이 한 명 한 명 살아갑니다. 농사짓고, 집을 짓고, 이주하고, 직접 싸웁니다.",
-        };
-        peopleButton.Pressed += () => { Main.TogglePeopleMode(); Refresh(); };
-        row.AddChild(peopleButton);
         AddButton(row, "새 세계", () => Main.NewWorld());
     }
 
@@ -462,7 +455,6 @@ public partial class Hud : Control
         soundButton.Text = Main.SoundOn ? "소리 켬" : "소리 끔";
         musicButton.Text = Main.MusicOn ? "음악 켬" : "음악 끔";
         slowButton.Text = Main.BattleSlowMo ? "전투 슬로 켬" : "전투 슬로 끔";
-        peopleButton.Text = Main.PeopleMode ? "개인 단위 켬" : "개인 단위 끔";
         if (flashUntil > 0 && Time.GetTicksMsec() / 1000.0 > flashUntil) { hint.Text = Tools[(int)Main.Tool].hint; flashUntil = 0; }
         tabNow.SetPressedNoSignal(detailTab == "now");
         tabHistory.SetPressedNoSignal(detailTab == "hist");
@@ -481,7 +473,7 @@ public partial class Hud : Control
         {
             string war = world.WarsOf(n) > 0 ? $" [color=#{Palette.Hex(Palette.War)}]전쟁[/color]" : "";
             string sel = n.Id == Main.Selected ? "▶ " : "";
-            sb.AppendLine($"{sel}{N(n)}{war}{AllianceTag(n)}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop * world.PopScale:N0}명")}");
+            sb.AppendLine($"{sel}{N(n)}{war}{AllianceTag(n)}  {Muted($"{world.RaceOf(n).Name} · {world.EraName(n)} · 도시 {n.NCity} · {n.Pop:N0}명")}");
         }
         if (alive.Count == 0) sb.Append(Muted("살아남은 문명이 없습니다. 부족 창조로 새 역사를 시작하세요."));
         nations.Text = sb.ToString();
@@ -509,8 +501,8 @@ public partial class Hud : Control
         int top = alive.Count > 0 ? alive.Max(n => n.Era) : 0;
         return $"[b]세계 현황[/b]\n" +
                $"{Muted("국가")} {alive.Count}개   {Muted("도시")} {world.Cities.Count}곳   {Muted("전쟁")} {world.Wars.Count}건\n" +
-               $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop) * world.PopScale:N0}\n" +
-               $"{Muted("동맹")} {world.Alliances.Count(a => a.Active)}개   {Muted("지도 위 유닛")} {Main.UnitCount:N0}\n" +
+               $"{Muted("가장 앞선 단계")} {top + 1}단계 / {world.Data.Eras.Length}   {Muted("총인구")} {alive.Sum(n => n.Pop):N0}\n" +
+               $"{Muted("동맹")} {world.Alliances.Count(a => a.Active)}개\n" +
                string.Concat(world.Alliances.Where(a => a.Active).Select(a =>
                    $"[color=#{Palette.Hex(AllianceColor(a))}]⟨{Escape(a.Name)}⟩[/color] {string.Join(", ", a.Members.Select(m => N(world.Nations[m])))}\n")) + "\n" +
                Muted("지도나 목록에서 국가를 클릭하면 지도자, 연구, 자원, 외교 상태와 연표를 볼 수 있습니다.");
@@ -545,7 +537,7 @@ public partial class Hud : Control
         sb.AppendLine(Muted($"{race.Name} · {race.Desc}" + (n.Parent >= 0 ? $" · {world.NameOf(world.Nations[n.Parent])}에서 독립" : "")));
         if (!n.Alive) sb.AppendLine($"[color=#{Palette.Hex(Palette.War)}]이미 사라진 나라입니다.[/color]");
         sb.AppendLine($"{Muted("지도자")} {n.Leader.Name} ({world.Data.Traits[n.Leader.Trait].Name})");
-        sb.AppendLine($"{Muted("인구")} {n.Pop * world.PopScale:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
+        sb.AppendLine($"{Muted("인구")} {n.Pop:N0}   {Muted("도시")} {n.NCity}곳   {Muted("영토")} {n.Tiles:N0}칸");
         sb.AppendLine($"{Muted("군사력")} {world.Strength(n):N0}   {Muted("장비")} {GearName(race.Key, n.GearTier)}");
         if (n.Era < world.Data.MaxEra)
         {
@@ -644,7 +636,7 @@ public partial class Hud : Control
         sb.AppendLine($"[font_size=18][b]{Escape(c.Name)}[/b][/font_size] {Muted(capital ? "수도" : "도시")}");
         sb.AppendLine($"{N(n)} {Muted($"· {world.RaceOf(n).Name} · {c.Founded}년 세워짐")}");
         int pct = (int)Math.Clamp(c.Pop / Math.Max(1, c.Cap) * 100, 0, 100);
-        sb.AppendLine($"{Muted("인구")} {c.Pop * world.PopScale:N0} / {c.Cap * world.PopScale:N0} {Bar(pct, Palette.Peace)}");
+        sb.AppendLine($"{Muted("인구")} {c.Pop:N0} / {c.Cap:N0} {Bar(pct, Palette.Peace)}");
         double cap = world.GarrisonCap(c), g = Math.Max(0, c.Garrison);
         bool besieged = world.Tick - c.SiegeTick <= 2;
         if (c.Stockpile >= 0)
@@ -827,7 +819,7 @@ public partial class Hud : Control
         var sb = new StringBuilder();
         sb.AppendLine($"[font_size=18][b]{N(n)}[/b][/font_size]");
         sb.AppendLine($"{Muted("존속")} {NationText.Lifespan(world, n)}");
-        sb.AppendLine($"{Muted("전성기")} " + (n.PeakCities > 0 ? $"{n.PeakYear}년 · 도시 {n.PeakCities}곳 · 인구 {n.PeakPop * world.PopScale:N0}" : "기록 없음"));
+        sb.AppendLine($"{Muted("전성기")} " + (n.PeakCities > 0 ? $"{n.PeakYear}년 · 도시 {n.PeakCities}곳 · 인구 {n.PeakPop:N0}" : "기록 없음"));
         sb.AppendLine($"\n[b]역대 지도자[/b]");
         foreach (int pid in n.Rulers.TakeLast(8).Reverse())
         {

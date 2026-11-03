@@ -121,7 +121,7 @@ public sealed class City
     public double Garrison { get; set; } = -1;
     public int SiegeTick { get; set; } = -1;
 
-    // Lived-in towns (WorldOptions.Agents): the stockpile building, what is in it, and every building of the town.
+    // The town's stockpile building, what is in it, and every building of the town.
     public int Stockpile { get; set; } = -1;
     public double Food { get; set; }
     public double Wood { get; set; }

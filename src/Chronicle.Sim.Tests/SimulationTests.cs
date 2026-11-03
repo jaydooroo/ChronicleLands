@@ -91,7 +91,8 @@ public class InvariantTests
                 Assert.Equal(c.Id, w.CityAt[i]);
                 Assert.Equal(c.Nation, w.Owner[i]);
                 Assert.True(w.Nations[c.Nation].Alive, $"City {c.Name} belongs to a fallen nation");
-                Assert.True(c.Pop >= 3);
+                Assert.True(c.Stockpile >= 0, $"City {c.Name} has no stockpile");
+                Assert.Equal(c.Id, w.Buildings[c.Stockpile].City);
             }
             foreach (var n in w.Nations.Where(n => n.Alive))
             {
@@ -322,7 +323,7 @@ public class SoldierTests
     [Fact]
     public void SoldiersFallOneByOneAndCitiesFallWhenTheirWallsAreEmpty()
     {
-        var w = new World(Data, 2);
+        var w = new World(Data, 3);
         int deaths = 0, captures = 0;
         w.EventRaised += e => { if (e.Type == EventType.CityCaptured) captures++; };
         for (int m = 0; m < 300 * 12; m++)
@@ -412,23 +413,29 @@ public class VeteranTests
     [Fact]
     public void VeteransComeHomeAndMarchAgain()
     {
+        // Soldiers are villagers: one who comes home from a war goes back to work, and may be called up again.
         var w = new World(Data, 2);
-        bool pooled = false, reEnlisted = false, ranked = false;
-        var pool = new HashSet<int>();
-        for (int m = 0; m < 400 * 12 && !(pooled && reEnlisted && ranked); m++)
+        bool cameHome = false, reEnlisted = false, ranked = false;
+        var fought = new HashSet<int>();
+        var home = new HashSet<int>();
+        for (int m = 0; m < 400 * 12 && !(cameHome && reEnlisted && ranked); m++)
         {
             w.Step();
-            foreach (var n in w.Nations) foreach (var v in n.Veterans) { pool.Add(v.Id); pooled = true; }
-            foreach (var a in w.Armies.Where(a => !a.Dead))
-                foreach (var s in a.Soldiers)
+            foreach (var a in w.Agents)
+            {
+                if (a.Dead) continue;
+                if (a.Soldier != null)
                 {
-                    if (s.Rank > 0) ranked = true;
-                    if (pool.Contains(s.Id) && s.Kills >= 3) reEnlisted = true;
+                    if (a.Soldier.Rank > 0) ranked = true;
+                    if (home.Contains(a.Id)) reEnlisted = true;
+                    fought.Add(a.Id);
                 }
+                else if (fought.Contains(a.Id) && a.Doing != Doing.War) { home.Add(a.Id); cameHome = true; }
+            }
         }
         Assert.True(ranked, "No soldier ever rose a rank");
-        Assert.True(pooled, "No veteran ever came home");
-        Assert.True(reEnlisted, "No veteran ever marched to war again");
+        Assert.True(cameHome, "No soldier ever came home");
+        Assert.True(reEnlisted, "No soldier ever marched to war again");
     }
 }
 

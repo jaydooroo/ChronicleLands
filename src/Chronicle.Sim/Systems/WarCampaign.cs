@@ -32,7 +32,6 @@ public sealed partial class World
         {
             double str = border.Pop * 0.16 * Data.Eras[x.Era].Mil * Eff(x, Stat.Martial) * (ArmsTrade(x) ? 1.15 : 1) * (border.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(x, "hp"));
             if (str < 6) break;
-            border.Pop *= 0.92;
             var muster = NewArmy(x, y.Id, border, str, ArmyState.Muster, -1, conscript: 0.15);
             if (muster.Soldiers.Count == 0) break;
             Armies.Add(muster);

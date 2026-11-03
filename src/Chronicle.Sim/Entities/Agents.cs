@@ -1,10 +1,7 @@
 namespace Chronicle.Sim.Entities;
 
-/// <summary>
-/// How a world runs. <see cref="Agents"/>: towns are lived in by individual people who farm, cut wood and build
-/// (docs/agent-sim-design.md) instead of growing by formula. <see cref="Sandbox"/>: a single village and nothing else.
-/// </summary>
-public sealed record WorldOptions(bool Agents = false, bool Sandbox = false);
+/// <summary>How a world runs. <see cref="Sandbox"/>: a single village and nothing else.</summary>
+public sealed record WorldOptions(bool Sandbox = false);
 
 /// <summary><see cref="Gatherer"/>: picks berries, herbs and mushrooms in the country around the town.</summary>
 public enum Job : byte { None, Farmer, Woodcutter, Builder, Fisher, Gatherer }

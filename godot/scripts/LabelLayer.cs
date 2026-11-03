@@ -12,7 +12,6 @@ public partial class LabelLayer : Node2D
 {
     public Camera2D Cam { get; set; } = null!;
     public MapView Map { get; set; } = null!;
-    public UnitLayer Units { get; set; } = null!;
     public Font Font { get; set; } = null!;
     public World World { get; set; } = null!;
     public BattleLayer Battles { get; set; } = null!;
@@ -30,7 +29,6 @@ public partial class LabelLayer : Node2D
 
         foreach (var c in World.Cities)
         {
-            if (Units.Settling.Contains(c.Id)) continue;
             bool capital = World.Nations[c.Nation].Capital == c.Id;
             if (!(capital && s >= 3.5f) && s < 10f) continue;
             var rect = Map.CityRect(c, zoom);

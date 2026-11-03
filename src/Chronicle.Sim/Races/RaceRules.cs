@@ -37,7 +37,6 @@ public sealed class HumanRules : IRaceRules
         {
             string trait = w.Data.Traits[n.Leader.Trait].Name;
             n.Gov = trait is "정복자" or "폭군" ? 5 : 4;
-            foreach (var c in n.Cities) c.Pop *= 0.93;
             w.Emit(EventType.Revolution, 2, n, text: w.Data.Governments[n.Gov].Name);
             var cap = w.CityById(n.Capital);
             var far = cap == null ? [] : n.Cities.Where(c => c.Id != n.Capital && Dist(c, cap) >= 14).ToList();

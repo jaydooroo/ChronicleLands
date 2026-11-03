@@ -16,7 +16,7 @@ namespace Chronicle.Sim.Save;
 public static class WorldState
 {
     const int Magic = 0x53574C43; // "CLWS"
-    const int Version = 1;
+    const int Version = 2;
 
     public static void Write(World w, Stream stream)
     {

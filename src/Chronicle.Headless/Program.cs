@@ -18,7 +18,7 @@ for (int run = 0; run < opts.Runs; run++)
 {
     ulong seed = opts.Seed + (ulong)run;
     var sw = Stopwatch.StartNew();
-    var w = new World(data, seed, new WorldOptions(opts.Agents || opts.Sandbox, opts.Sandbox));
+    var w = new World(data, seed, new WorldOptions(opts.Sandbox));
     Console.WriteLine($"== seed {seed} ==");
     Console.WriteLine($"   rivers: {Enumerable.Range(0, World.N).Count(w.IsRiver)} tiles, {Enumerable.Range(0, World.N).Count(i => w.IsRiver(i) && w.RiverFlow[i] == 1)} sources, longest {Enumerable.Range(0, World.N).Max(i => (int)w.RiverFlow[i])}");
     for (int y = 0; y < opts.Years; y++)
@@ -37,7 +37,7 @@ for (int run = 0; run < opts.Runs; run++)
             }
         }
         else w.AdvanceYears(1);
-        if (w.Options.Agents && w.Year % 10 == 0) PrintVillages(w);
+        if (w.Year % 10 == 0) PrintVillages(w);
         if (w.Year % 100 == 0 || y == opts.Years - 1) PrintCentury(w);
         if (csv != null && w.Year % 10 == 0) WriteCsv(csv, w);
     }
@@ -105,7 +105,6 @@ sealed class Options
     public string? Csv;
     public bool Story;
     public bool Check;
-    public bool Agents;
     public bool Sandbox;
 
     public static Options Parse(string[] args)
@@ -123,7 +122,7 @@ sealed class Options
                 case "--csv": o.Csv = Next(); break;
                 case "--story": o.Story = true; break;
                 case "--check": o.Check = true; break;
-                case "--agents": o.Agents = true; break;
+                case "--agents": break; // every world is one of people now
                 case "--sandbox": o.Sandbox = true; break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }

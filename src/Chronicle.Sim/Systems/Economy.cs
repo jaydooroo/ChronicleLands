@@ -54,46 +54,6 @@ public sealed partial class World
         }
     }
 
-    /// <summary>Food the land within three tiles can feed, scaled by era and divine favour.</summary>
-    double Capacity(City c, Nation n)
-    {
-        var race = RaceOf(n);
-        double f = 0;
-        for (int dy = -3; dy <= 3; dy++)
-            for (int dx = -3; dx <= 3; dx++)
-            {
-                if (dx * dx + dy * dy > 10) continue;
-                int X = c.X + dx, Y = c.Y + dy;
-                if (!InBounds(X, Y)) continue;
-                int i = Idx(X, Y);
-                var t = (Terrain)Terr[i];
-                if (t == Terrain.Shallow) f += n.Era >= 1 ? 0.45 : 0.3;
-                else if (Owner[i] == n.Id)
-                    f += (race.Key == "sylvan" && t == Terrain.Forest ? 1 : Fert(t)) * (0.5 + 0.5 * race.Pref[(int)t])
-                       + (IsRiver(i) ? 0.5 : 0); // river banks are rich farmland
-            }
-        double cap = f * 11 * (1 + n.Era * 0.35) + 12;
-        if (c.Has(StructureKind.Market)) cap *= 1.12;
-        if (c.Has(StructureKind.Port)) cap *= 1.08;
-        cap *= 1 + Tech(n, "cap");
-        if (c.BlessUntil > Year) cap *= 1.6;
-        if (c.FamineUntil > Year) cap *= 0.35;
-        if (race.Key == "tusk" && Year - n.LastWar > 30) cap *= 0.85;
-        return cap;
-    }
-
-    void GrowCities()
-    {
-        foreach (var c in Cities)
-        {
-            var n = Nations[c.Nation];
-            c.Cap = Capacity(c, n);
-            if (c.Pop < c.Cap) c.Pop += c.Pop * 0.045 * Eff(n, Stat.Growth) * (1 + Tech(n, "growth")) * (1 - c.Pop / c.Cap) + 0.3;
-            else c.Pop -= (c.Pop - c.Cap) * 0.15;
-            if (c.Pop < 3) c.Pop = 3;
-        }
-    }
-
     public bool NeedMet(Nation n, NeedDef need)
     {
         if (need.Res > 0) return n.TradeRes.Contains(need.Res);
@@ -222,62 +182,6 @@ public sealed partial class World
             {
                 Owner[cand[j].i] = (short)n.Id;
                 TerritoryDirty = true;
-            }
-        }
-    }
-
-    void Settle()
-    {
-        foreach (var n in Nations.ToList())
-        {
-            if (!n.Alive || n.NCity >= 45 || n.NCity == 0) continue;
-            var pref = RaceOf(n).Pref;
-
-            if (n.Pop > n.NCity * 140 && Rng.Chance(0.35))
-            {
-                var sources = n.Cities.Where(c => c.Pop >= 60).ToList();
-                if (sources.Count > 0)
-                {
-                    var src = Rng.Pick(sources);
-                    for (int a = 0; a < 20; a++)
-                    {
-                        double ang = Rng.NextDouble() * Math.PI * 2, d = 5 + Rng.NextDouble() * 5;
-                        int x = (int)Math.Round(src.X + Math.Cos(ang) * d), y = (int)Math.Round(src.Y + Math.Sin(ang) * d);
-                        if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
-                        int i = Idx(x, y), t = Terr[i];
-                        if (t <= (int)Terrain.Shallow || pref[t] < 0.4) continue;
-                        int o = Owner[i];
-                        if (o != n.Id && o != -1) continue;
-                        if (o == -1 && !OwnedNear(n, x, y, 2)) continue;
-                        if (CityNear(x, y, 4)) continue;
-                        var c = MakeCity(n, x, y, 20);
-                        src.Pop -= 20;
-                        ClaimRadius(n, x, y, 1);
-                        Cues.Add(new VisualCue(CueKind.Settled, x, y, c.Id, src.Id));
-                        break;
-                    }
-                }
-            }
-
-            if (n.Era >= 3 && Rng.Chance(0.1))
-            {
-                var coast = n.Cities.Where(c => c.Pop >= 60 && c.Has(StructureKind.Port)).ToList(); // colonists sail from a port
-                if (coast.Count == 0) continue;
-                var src = Rng.Pick(coast);
-                for (int a = 0; a < 30; a++)
-                {
-                    double ang = Rng.NextDouble() * Math.PI * 2, d = 10 + Rng.NextDouble() * 25;
-                    int x = (int)Math.Round(src.X + Math.Cos(ang) * d), y = (int)Math.Round(src.Y + Math.Sin(ang) * d);
-                    if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
-                    int i = Idx(x, y), t = Terr[i];
-                    if (t <= (int)Terrain.Shallow || pref[t] < 0.4 || Owner[i] != -1 || !NearWater(x, y, 1) || CityNear(x, y, 6)) continue;
-                    var c = MakeCity(n, x, y, 25);
-                    src.Pop -= 25;
-                    ClaimRadius(n, x, y, 1);
-                    Cues.Add(new VisualCue(CueKind.Settled, x, y, c.Id, src.Id));
-                    Emit(EventType.Colony, 1, n, city: c.Name);
-                    break;
-                }
             }
         }
     }

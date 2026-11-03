@@ -7,7 +7,7 @@ using FileAccess = Godot.FileAccess;
 namespace ChronicleLands;
 
 /// <summary>
-/// Owns the World and drives it: one tick per game-month, 12 ticks a second at 1× speed, each split into combat rounds.
+/// Owns the World and drives it: one tick per game-month, a year every 15 seconds at 1× speed, each month split into rounds.
 /// Command-line user args (after "--"): --seed=N, --years=N (fast-forward), --shot=PATH (save a screenshot and quit),
 /// --speed=N, --focus=ZOOM (centre on the largest capital), --whole (start on the whole map), --mute,
 /// --agents (towns lived in by individual people), --sandbox (one such village and nothing else).
@@ -23,7 +23,6 @@ public partial class Main : Node
     public Tool Tool { get; set; } = Tool.Inspect;
     public int PlaceRace { get; set; }
     public int Selected { get; private set; } = -1;
-    public int UnitCount => units.Count;
     public bool SoundOn => audio.Enabled;
 
     GameData data = null!;
@@ -47,11 +46,11 @@ public partial class Main : Node
     double fightSeenUntil;
     public bool BattleSlowMo { get; private set; } = true;
     public bool InBattleSlowMo => BattleSlowMo && speed > BattleSpeed && Time.GetTicksMsec() / 1000.0 < fightSeenUntil;
-    double accumulator, panelTimer, syncTimer;
+    double accumulator, panelTimer;
     int lastYear, lastDecorYear, lastBuildings;
     Chronicle.Sim.Entities.WorldOptions options = new();
-    /// <summary>Seconds a year takes at 1× in a world of individual people, slow enough to watch them work.</summary>
-    const double AgentYearSeconds = 15;
+    /// <summary>Seconds a year takes at 1×, slow enough to watch people work.</summary>
+    const double YearSeconds = 15;
     bool decorDirty;
 
     bool dragging, dragMoved, painting;
@@ -84,7 +83,7 @@ public partial class Main : Node
         cam = new Camera2D();
         AddChild(cam);
         units = new UnitLayer { Cam = cam };
-        map = new MapView { Cam = cam, Units = units };
+        map = new MapView { Cam = cam };
         battles = new BattleLayer { Cam = cam };
         AddChild(map);
         AddChild(units);
@@ -100,7 +99,7 @@ public partial class Main : Node
         hud = new Hud { Main = this };
         hudCanvas.AddChild(hud);
         map.Font = hud.UiFont;
-        labels = new LabelLayer { Cam = cam, Map = map, Units = units, Font = hud.UiFont, Battles = battles };
+        labels = new LabelLayer { Cam = cam, Map = map, Font = hud.UiFont, Battles = battles };
         labelCanvas.AddChild(labels);
         weather = new WeatherLayer();
         labelCanvas.AddChild(weather);
@@ -131,8 +130,7 @@ public partial class Main : Node
                 case "--season": skyAtStart = value; break;
                 case "--borders": bordersAtStart = int.Parse(value); break;
                 case "--export-music": Music.ExportAll(value); GetTree().Quit(); return;
-                case "--agents": options = options with { Agents = true }; break;
-                case "--sandbox": options = new Chronicle.Sim.Entities.WorldOptions(Agents: true, Sandbox: true); break;
+                case "--sandbox": options = new Chronicle.Sim.Entities.WorldOptions(Sandbox: true); break;
                 case "--savetest": saveTest = true; SavePath = "user://savetest.json"; break;
                 case "--mute": audio.SetEnabled(false); music.SetEnabled(false); MusicOn = false; break;
             }
@@ -145,7 +143,6 @@ public partial class Main : Node
             World.Cues.Clear(); // centuries of settler cues would mark every city as still being built
             AfterTicks();
             map.RefreshDecor();
-            units.Sync();
             for (int i = 0; i < 40; i++) units.Advance(0.25);
             hud.Refresh();
             OpeningView();
@@ -176,7 +173,6 @@ public partial class Main : Node
             for (int r = 0; r < 50 * 12 * Chronicle.Sim.World.RoundsPerMonth && !World.Armies.Any(a => !a.Dead && AtSea(a)); r++) World.StepRound();
             World.Cues.Clear();
             AfterTicks();
-            units.Sync();
             if (World.Armies.FirstOrDefault(a => !a.Dead && AtSea(a)) is { } fleet)
             {
                 cam.Zoom = new Vector2(Math.Max(focusZoom, 8), Math.Max(focusZoom, 8));
@@ -298,7 +294,6 @@ public partial class Main : Node
         for (int t = 0; t < 8; t++) World.Step();
         World.Cues.Clear();
         AfterTicks();
-        units.Sync();
         var war = World.Wars.Where(w => w.Goals.Count > 0).OrderBy(w => w.Kind == Chronicle.Sim.Entities.WarKind.Independence).FirstOrDefault();
         if (war == null || World.CityById(war.Goals[0]) is not { } c) { FocusOnLargestCapital(zoom); return; }
         cam.Zoom = new Vector2(zoom, zoom);
@@ -394,15 +389,10 @@ public partial class Main : Node
     /// <summary>The villager whose tab is open; it stays readable after they die.</summary>
     public Chronicle.Sim.Entities.Agent? SelectedPerson { get; private set; }
 
-    /// <summary>Whether the next new world is lived in by individual people.</summary>
-    public bool PeopleMode => options.Agents;
-
-    public void TogglePeopleMode() => options = new Chronicle.Sim.Entities.WorldOptions(Agents: !options.Agents);
-
     /// <summary>The villager nearest the mouse, like <see cref="SoldierUnderMouse"/>; soldiers are found by that instead.</summary>
     Chronicle.Sim.Entities.Agent? PersonUnderMouse()
     {
-        if (!World.Options.Agents || cam.Zoom.X * MapView.TS < 8) return null;
+        if (cam.Zoom.X * MapView.TS < 8) return null;
         var p = map.GetLocalMousePosition() / MapView.TS;
         Chronicle.Sim.Entities.Agent? best = null;
         float bd = 0.4f * 0.4f;
@@ -528,8 +518,8 @@ public partial class Main : Node
         effectiveSpeed = speed <= 0 ? 0 : Mathf.Lerp(effectiveSpeed, target, 1 - Mathf.Exp(-(float)delta * (target < effectiveSpeed ? 8 : 2)));
         if (speed > 0)
         {
-            // One step is a combat round: 12 months a second at 1×, each split into rounds so fights play out smoothly.
-            accumulator += delta * 12 * World.RoundsPerMonth * effectiveSpeed / (World.Options.Agents ? AgentYearSeconds : 1);
+            // One step is a round: a year every YearSeconds at 1×, each month split into rounds so walks and fights play out smoothly.
+            accumulator += delta * World.RoundsPerYear * effectiveSpeed / YearSeconds;
             int steps = 0;
             while (accumulator >= 1 && steps < 240 * World.RoundsPerMonth)
             {
@@ -555,8 +545,6 @@ public partial class Main : Node
         map.SetSeason(weather.Spring, weather.Autumn, weather.Snow, weather.Wet);
         UpdateMusic();
         battles.Advance(delta);
-        syncTimer += delta;
-        if (speed > 0 && syncTimer > 0.5) { units.Sync(); syncTimer = 0; }
 
         ClampCamera();
         // An earthquake shakes the view for a moment, settling as it ends.
@@ -618,7 +606,6 @@ public partial class Main : Node
             if (cue.Kind is Chronicle.Sim.Chronicle.CueKind.Battle or Chronicle.Sim.Chronicle.CueKind.Siege or Chronicle.Sim.Chronicle.CueKind.Death && WatchingFight(cue.X, cue.Y))
                 fightSeenUntil = Time.GetTicksMsec() / 1000.0 + 1.5;
             map.AddCue(cue);
-            units.OnCue(cue);
             battles.OnCue(cue);
             audio.OnCue(cue);
         }
@@ -792,7 +779,7 @@ public partial class Main : Node
         if (World.CityAt[i] >= 0 && World.CityById(World.CityAt[i]) is { } c)
         {
             var n = World.Nations[c.Nation];
-            lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop * World.PopScale:N0} / {c.Cap * World.PopScale:N0}");
+            lines.Add($"{(n.Capital == c.Id ? "수도" : "도시")} {c.Name} · 인구 {c.Pop:N0} / {c.Cap:N0}");
             if (c.Structures.Count > 0)
                 lines.Add("건물: " + string.Join(", ", c.Structures.Select(st => Chronicle.Sim.World.StructureInfo(st.Kind).Name)));
             if (c.Garrison >= 0)
@@ -822,12 +809,7 @@ public partial class Main : Node
             lines.Add(doing);
             if (a.General >= 0) lines.Add($"장군 {World.People[a.General].Name} · 공적 {World.People[a.General].Deeds}");
         }
-        var (f, tr, s) = units.CountAt(tile.X, tile.Y);
-        var crowd = new List<string>();
-        if (f > 0) crowd.Add($"농부 {f}");
-        if (tr > 0) crowd.Add($"상인 {tr}");
-        if (s > 0) crowd.Add("개척민 무리");
-        if (crowd.Count > 0) lines.Add(string.Join(" · ", crowd));
+        if (units.CountAt(tile.X, tile.Y) is int here and > 0) lines.Add($"사람 {here}명");
         hud.ShowTip(string.Join("\n", lines), screen);
     }
 }

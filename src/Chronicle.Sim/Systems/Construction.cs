@@ -4,8 +4,9 @@ using Chronicle.Sim.Entities;
 namespace Chronicle.Sim;
 
 /// <summary>
-/// Cities put up strategic buildings as they grow, each where it is needed: walls and watchtowers on a threatened
-/// border, barracks and forges for the army, libraries for learning, markets for trade and mines on ore.
+/// Towns put up great buildings as they grow, each where it is needed and paid for in timber from the stockpile:
+/// walls and watchtowers on a threatened border, barracks and forges for the army, libraries for learning, markets
+/// for trade and mines on ore.
 /// Each has a plain effect on the simulation, listed in <see cref="StructureInfo"/>.
 /// </summary>
 public sealed partial class World
@@ -27,18 +28,21 @@ public sealed partial class World
     /// <summary>Tiles taken by a building, so they are not built on twice.</summary>
     readonly HashSet<int> structureTiles = [];
 
+    /// <summary>Timber a great building takes out of the stockpile.</summary>
+    const double StructureWood = 12;
+
     void Construct()
     {
         foreach (var c in Cities)
         {
             var n = Nations[c.Nation];
             bool capital = n.Capital == c.Id;
-            int slots = Math.Min(5, 1 + (int)(c.Pop / 120) + (capital ? 1 : 0));
-            if (c.Structures.Count >= slots || c.Pop < 40 || !Rng.Chance(0.12)) continue;
+            int slots = Math.Min(5, 1 + (int)(c.Pop / 45) + (capital ? 1 : 0));
+            if (c.Structures.Count >= slots || c.Pop < 20 || c.Wood < StructureWood || !Rng.Chance(0.12)) continue;
             if (Want(c, n) is not { } kind || Site(c, n, kind) is not { } tile) continue;
             c.Structures.Add(new Structure(kind, tile % W, tile / W, Year));
             if (kind != StructureKind.Walls) structureTiles.Add(tile);
-            c.Pop *= 0.98; // the labour and stone
+            c.Wood -= StructureWood;
         }
     }
 
@@ -56,10 +60,10 @@ public sealed partial class World
         if (Can(StructureKind.Port) && ShoreNear(c) >= 0) return StructureKind.Port;
         if (capital && Can(StructureKind.Barracks)) return StructureKind.Barracks;
         if (Can(StructureKind.Mine) && OreNear(c, n) >= 0) return StructureKind.Mine;
-        if (Can(StructureKind.Forge) && (capital || c.Pop >= 200)) return StructureKind.Forge;
-        if (c.Pop >= 150 && Can(StructureKind.Market)) return StructureKind.Market;
-        if (Can(StructureKind.Library) && (capital || c.Pop >= 250)) return StructureKind.Library;
-        if (border && c.Pop >= 200 && Can(StructureKind.Barracks)) return StructureKind.Barracks;
+        if (Can(StructureKind.Forge) && (capital || c.Pop >= 80)) return StructureKind.Forge;
+        if (c.Pop >= 60 && Can(StructureKind.Market)) return StructureKind.Market;
+        if (Can(StructureKind.Library) && (capital || c.Pop >= 100)) return StructureKind.Library;
+        if (border && c.Pop >= 80 && Can(StructureKind.Barracks)) return StructureKind.Barracks;
         if (border && Can(StructureKind.Walls)) return StructureKind.Walls;
         return null;
     }

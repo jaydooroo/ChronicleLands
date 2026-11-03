@@ -84,7 +84,7 @@ public static class WorldGen
     /// </summary>
     static void CarveRivers(World w, double[] height, double highland, SimRng rng)
     {
-        const int W = World.W, H = World.H;
+        const int W = World.W;
         var sources = Enumerable.Range(0, World.N).Where(i => height[i] > highland && w.Terr[i] > (byte)Terrain.Shallow).ToList();
         int want = 10 + rng.Next(5), made = 0;
         for (int attempt = 0; attempt < 80 && made < want && sources.Count > 0; attempt++)

@@ -113,9 +113,9 @@ public sealed partial class World
                 Year++;
                 Yearly();
             }
-            if (Options.Agents) VillagesMonthly();
+            VillagesMonthly();
         }
-        if (Options.Agents) AgentRound();
+        AgentRound();
         SoldierRound();
         RoundCount++;
         Round = (Round + 1) % RoundsPerMonth;
@@ -135,37 +135,19 @@ public sealed partial class World
         for (int i = 0; i < years * 12; i++) Step();
     }
 
+    /// <summary>The towns grow, build and feed themselves month by month; once a year the nations research, raise
+    /// their great buildings, claim land, make friends and war.</summary>
     void Yearly()
     {
-        if (Options.Agents)
-        {
-            // Lived-in towns grow, build and feed themselves; the nations research, claim land, make friends and war.
-            ComputeStats();
-            Research();
-            Expand();
-            AllianceDiplomacy();
-            Diplomacy();
-            RaiseArmies();
-            Raids();
-            Rebellions();
-            Leaders();
-            CollapseCheck();
-            ComputeStats();
-            TrackPeaks();
-            if (Year % 10 == 0) TakeSnapshot();
-            if (Year % 5 == 0) SnapshotBorders();
-            return;
-        }
         ComputeStats();
-        GrowCities();
         Construct();
         Research();
         RaceMechanics();
         Expand();
-        Settle();
         AllianceDiplomacy();
         Diplomacy();
         RaiseArmies();
+        Raids();
         Rebellions();
         Leaders();
         CollapseCheck();
@@ -361,7 +343,7 @@ public sealed partial class World
             ClaimRadius(n, cx, cy, 2);
             n.Cities.Add(c);
             n.NCity = 1;
-            if (Options.Agents) FoundVillage(c, 12);
+            FoundVillage(c, 12);
         }
         if (era > 0) GrantTechsUpTo(n, era);
         return n;

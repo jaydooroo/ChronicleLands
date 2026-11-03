@@ -179,13 +179,11 @@ public sealed partial class World
                 if (src == null) continue;
 
                 double str = src.Pop * 0.25 * Data.Eras[n.Era].Mil * Eff(n, Stat.Martial) * (ArmsTrade(n) ? 1.15 : 1) * (horde ? 1.3 : 1) * (src.Has(StructureKind.Barracks) ? 1.2 : 1) * (1 + Tech(n, "hp"));
-                src.Pop *= 0.88;
                 int general = Rng.Chance(0.3) ? AddPerson(GenName(n.Race, 2), "장군", n.Id) : -1;
                 var army = NewArmy(n, enemy.Id, src, str, ArmyState.March, general, conscript: horde ? 0.4 : 0.3);
                 bool ok = army.Soldiers.Count > 0 && (side == w.A ? OrderAttack(army) : OrderDefend(army));
                 if (!ok)
                 {
-                    src.Pop += str * 0.06;
                     foreach (var s in army.Soldiers) s.Dead = true;
                     Soldiers.RemoveAll(s => s.Dead);
                     continue;
@@ -212,7 +210,7 @@ public sealed partial class World
                     // Walking home; on arrival the soldiers rejoin the city.
                     var home = CityById(a.Home);
                     if (home == null || home.Nation != a.Nation) { SendHome(a, a.State); if (a.Dead) continue; home = CityById(a.Home)!; }
-                    if (AtPathEnd(a)) { home.Pop += a.Str * 0.06; Retire(Nations[a.Nation], a.Soldiers); a.Dead = true; }
+                    if (AtPathEnd(a)) { Retire(Nations[a.Nation], a.Soldiers); a.Dead = true; }
                     continue;
                 }
                 case ArmyState.Muster:
@@ -292,7 +290,6 @@ public sealed partial class World
     {
         ManWalls(target);
         target.SiegeTick = Tick;
-        target.Pop *= 0.995;
         Cues.Add(new VisualCue(CueKind.Siege, target.X, target.Y, target.Id, NationA: a.Nation, NationB: target.Nation, Size: a.Str));
         if (a.Str < a.InitialStr * 0.35) SendHome(a, ArmyState.Retreat);
     }
@@ -331,7 +328,6 @@ public sealed partial class World
         Ruins.Add(new Ruin(c.X, c.Y, c.Name, old.Race, Year, NameOf(conqueror)));
         Emit(EventType.CityRazed, 2, conqueror, old, city: c.Name);
         Cues.Add(new VisualCue(CueKind.Razed, c.X, c.Y, c.Id, NationA: conqueror.Id, NationB: old.Id));
-        if (CityById(conqueror.Capital) is { } home) home.Pop += c.Pop * 0.3;
         foreach (var st in c.Structures) structureTiles.Remove(Idx(st.X, st.Y));
         garrisons.Remove(c.Id);
         ClearTown(c);
@@ -372,7 +368,7 @@ public sealed partial class World
         if (w != null)
         {
             w.Captures[conqueror.Id == w.A ? 0 : 1]++;
-            w.Dead += Options.Agents ? Sack(c) : c.Pop * 50 * 0.02; // townsfolk lost in the sack
+            w.Dead += Sack(c); // townsfolk lost in the sack
             if (conqueror.Id == w.A && old.Id == w.B) w.Taken.Add(c.Id);
         }
         AddScore(root, conqueror.Id, root != null && root.Goals.Contains(c.Id) ? 25 : 10);
@@ -381,7 +377,6 @@ public sealed partial class World
 
         TransferTerritory(old, [c], conqueror.Id);
         c.Nation = conqueror.Id;
-        c.Pop = c.Pop * 0.7 + a.Str * 0.08;
         a.Dead = true;
         c.Garrison = Math.Min(GarrisonCap(c), a.Str * 0.5); // the victors man the walls
         SackStructures(c);
@@ -390,8 +385,6 @@ public sealed partial class World
         if (race.Key == "tusk")
         {
             conqueror.Glory += 1;
-            var home = CityById(conqueror.Capital);
-            if (home != null && home != c) home.Pop += c.Pop * 0.25;
         }
         if (race.Key == "human" && old.Race != conqueror.Race && conqueror.Learned.Add(old.Race))
             Emit(EventType.TechAbsorbed, 1, conqueror, text: Data.Races[old.Race].Name, flag: true);

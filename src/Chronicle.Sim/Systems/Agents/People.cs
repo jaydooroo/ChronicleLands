@@ -16,8 +16,6 @@ public sealed partial class World
     public int[] BuildingAt { get; } = new int[N];
     /// <summary>Goes up whenever a building is placed, finished or lost, so the map knows to repaint the villages.</summary>
     public int BuildingsVersion { get; private set; }
-    /// <summary>People shown to the player per person in the simulation: the formula towns count in bands of fifty.</summary>
-    public double PopScale => Options.Agents ? 1 : 50;
 
     public const int RoundsPerYear = RoundsPerMonth * 12;
     const float WalkSpeed = 0.22f, ChildSpeed = 0.17f;
