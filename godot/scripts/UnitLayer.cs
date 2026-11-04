@@ -52,7 +52,8 @@ public partial class UnitLayer : Node2D
         DrawPeople(zoom, new Rect2(tl, view.Size / zoom).Grow(16 * px));
     }
 
-    static readonly Color Firewood = new("8a5a32"), Sheaf = new("d8c060");
+    static readonly Color Firewood = new("8a5a32");
+    const int WheatBundle = 1, GrainSack = 3, Apples = 8; // cells of the farm produce sheet
     readonly List<(Agent a, Vector2 pos)> visible = [];
 
     /// <summary>
@@ -87,7 +88,13 @@ public partial class UnitLayer : Node2D
             if (a.CarryKind != 0)
             {
                 float h = person.Height * scale;
-                DrawRect(new Rect2(p.X - scale * 3, p.Y - h - scale * 2.5f, scale * 6, scale * 2.5f), a.CarryKind == 1 ? Sheaf : Firewood);
+                if (a.CarryKind == 1)
+                {
+                    float size = scale * 7;
+                    Sprites.DrawProduce(this, a.Job switch { Job.Farmer => WheatBundle, Job.Gatherer => Apples, _ => GrainSack },
+                        new Rect2(p.X - size / 2, p.Y - h - size * 0.7f, size, size));
+                }
+                else DrawRect(new Rect2(p.X - scale * 3, p.Y - h - scale * 2.5f, scale * 6, scale * 2.5f), Firewood);
             }
         }
     }

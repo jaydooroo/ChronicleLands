@@ -22,6 +22,8 @@ public sealed class GroundArt
 
     /// <summary>Street houses around cities: foot position in tiles, race, owning nation and art variant, back to front.</summary>
     public List<HouseSpot> Houses { get; } = [];
+    /// <summary>The farm plots of lived-in towns, drawn as sprites by the map because they change with the seasons.</summary>
+    public List<FieldSpot> Fields { get; } = [];
 
     readonly World w;
     readonly byte[] used = new byte[World.N];
@@ -262,6 +264,7 @@ public sealed class GroundArt
         Array.Clear(Decor);
         Array.Clear(used);
         Houses.Clear();
+        Fields.Clear();
         foreach (var c in w.Cities)
         {
             used[World.Idx(c.X, c.Y)] = 1;
@@ -343,8 +346,7 @@ public sealed class GroundArt
             used[World.Idx(b.X, b.Y)] = 1;
             if (b.Kind == BuildingKind.Farm)
             {
-                if (b.Done) DrawField(b.X, b.Y, grove: w.RaceOf(n).Key == "sylvan");
-                else DrawSite(b.X, b.Y);
+                Fields.Add(new FieldSpot(b, CropOn(b, n)));
             }
             else
             {
@@ -352,6 +354,19 @@ public sealed class GroundArt
                 Houses.Add(new HouseSpot(b.X + 0.5f, b.Y + 0.85f, n.Race, n.Id, b.Variant, b.Done ? 1 : 0.35f));
             }
         }
+    }
+
+    /// <summary>What a plot grows, fixed by where it lies: rice beside a river, fruit for sylvans, grain and vegetables elsewhere.</summary>
+    Crop CropOn(Building b, Nation n)
+    {
+        float roll = Rand(b.X, b.Y, 210);
+        if (w.RaceOf(n).Key == "sylvan") return roll < 0.7f ? Crop.Orchard : Crop.Vineyard; // sylvans tend fruit groves, not ploughed rows
+        for (int d = 0; d < 4; d++)
+        {
+            int x = b.X + (d == 0 ? 1 : d == 1 ? -1 : 0), y = b.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+            if (World.InBounds(x, y) && w.IsRiver(World.Idx(x, y))) return Crop.Rice;
+        }
+        return roll < 0.6f ? Crop.Wheat : roll < 0.8f ? Crop.Vegetables : Crop.Potatoes;
     }
 
     /// <summary>A building site: the plot marked out with stakes and planks laid ready.</summary>
@@ -458,5 +473,9 @@ public sealed class GroundArt
         }
     }
 }
+
+public enum Crop : byte { Wheat, Rice, Vegetables, Potatoes, Orchard, Vineyard }
+
+public readonly record struct FieldSpot(Building Plot, Crop Crop);
 
 public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant, float Alpha = 1);

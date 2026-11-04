@@ -543,6 +543,7 @@ public partial class Main : Node
         hud.ShowSlowMo(InBattleSlowMo);
         weather.Advance(delta, speed > 0);
         map.SetSeason(weather.Spring, weather.Autumn, weather.Snow, weather.Wet);
+        map.SeasonPhase = weather.Phase;
         UpdateMusic();
         battles.Advance(delta);
 
