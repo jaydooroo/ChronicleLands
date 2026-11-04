@@ -195,6 +195,8 @@ public partial class MapView : Node2D
     /// <summary>Passes the season and the rain to the ground shader.</summary>
     public void SetSeason(float spring, float autumn, float snow, float wet)
     {
+        // Leaves turn and frost settles along with the ground beneath them.
+        treeSeason = new Color(1, 1, 1).Lerp(new Color(1f, 0.74f, 0.42f), autumn * 0.8f).Lerp(new Color(0.82f, 0.88f, 0.95f), snow * 0.8f);
         groundMaterial.SetShaderParameter("spring", spring);
         groundMaterial.SetShaderParameter("autumn", autumn);
         groundMaterial.SetShaderParameter("snow", snow);
@@ -438,7 +440,12 @@ public partial class MapView : Node2D
 
     readonly record struct Standing(SpritePair Sprite, Vector2 Foot, float Pixel, Color Cloth);
     readonly List<Standing> standing = [];
-    int nextStanding, nextPerson;
+    readonly List<TreeSpot> treesInView = [];
+    int nextStanding, nextPerson, nextTree;
+    /// <summary>Screen pixels per tile from which the woods are single trees; further out the painted ground stands for them.</summary>
+    const float TreesFrom = 14;
+    const float TreeHeight = TS * 1.6f;
+    Color treeSeason = new(1, 1, 1);
 
     /// <summary>
     /// Lists the finished buildings in view by where their feet are. They have been drawn once already, under everything;
@@ -447,8 +454,12 @@ public partial class MapView : Node2D
     void BeginDepth(float zoom, Rect2 view)
     {
         standing.Clear();
-        nextStanding = nextPerson = 0;
+        nextStanding = nextPerson = nextTree = 0;
         Units.BeginPeople(zoom);
+        treesInView.Clear();
+        if (TS * zoom >= TreesFrom)
+            foreach (var t in art.Trees)
+                if (view.HasPoint(new Vector2(t.X * TS, t.Y * TS))) treesInView.Add(t);
         foreach (var h in art.Houses)
         {
             var foot = new Vector2(h.X * TS, h.Y * TS);
@@ -483,8 +494,15 @@ public partial class MapView : Node2D
         {
             float building = nextStanding < standing.Count ? standing[nextStanding].Foot.Y : float.PositiveInfinity;
             float person = nextPerson < Units.PeopleCount ? Units.PersonFootY(nextPerson) : float.PositiveInfinity;
-            if (Math.Min(building, person) > y || (float.IsPositiveInfinity(building) && float.IsPositiveInfinity(person))) return;
-            if (building <= person)
+            float tree = nextTree < treesInView.Count ? treesInView[nextTree].Y * TS : float.PositiveInfinity;
+            float first = Math.Min(Math.Min(building, person), tree);
+            if (first > y || float.IsPositiveInfinity(first)) return;
+            if (tree == first)
+            {
+                var t = treesInView[nextTree++];
+                Sprites.DrawTree(this, t.Kind, new Vector2(t.X * TS, t.Y * TS), TreeHeight * t.Size, new Color(t.Shade * treeSeason.R, t.Shade * treeSeason.G, t.Shade * treeSeason.B));
+            }
+            else if (building == first)
             {
                 var b = standing[nextStanding++];
                 Sprites.Draw(this, b.Sprite, b.Foot, b.Pixel, b.Cloth);

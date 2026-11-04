@@ -24,6 +24,8 @@ public sealed class GroundArt
     public List<HouseSpot> Houses { get; } = [];
     /// <summary>The farm plots of lived-in towns, drawn as sprites by the map because they change with the seasons.</summary>
     public List<FieldSpot> Fields { get; } = [];
+    /// <summary>Single trees, back to front, drawn as sprites by the map once it is close enough to tell them apart.</summary>
+    public List<TreeSpot> Trees { get; } = [];
 
     readonly World w;
     readonly byte[] used = new byte[World.N];
@@ -85,6 +87,7 @@ public sealed class GroundArt
     /// <summary>Repaints changed tiles and their neighbours (whose edges blend into them).</summary>
     public void Repaint(IEnumerable<int> tiles)
     {
+        RebuildTrees();
         var set = new HashSet<int>();
         foreach (int i in tiles)
         {
@@ -335,6 +338,47 @@ public sealed class GroundArt
         }
         Houses.Sort((a, b) => a.Y.CompareTo(b.Y));
         JoinFields();
+        RebuildTrees();
+    }
+
+    const int OakSmall = 0, OakLarge = 1, Pine = 2, Birch = 3;
+
+    /// <summary>
+    /// Trees where the land is wooded, thinning out onto the grass around it and now and then standing alone,
+    /// but never where someone has built.
+    /// </summary>
+    void RebuildTrees()
+    {
+        Trees.Clear();
+        for (int i = 0; i < World.N; i++)
+        {
+            if (used[i] != 0) continue;
+            int x = i % World.W, y = i / World.W, count;
+            var terrain = (Terrain)w.Terr[i];
+            if (terrain == Terrain.Forest) count = 2 + (int)(Rand(x, y, 240) * 2);
+            else if (terrain == Terrain.Grass) count = Rand(x, y, 241) < (NextToForest(x, y) ? 0.3f : 0.012f) ? 1 : 0;
+            else continue;
+            // Woods are of one kind for a stretch: pine in places, oak with some birch in others.
+            bool pines = Rand(x / 7, y / 7, 242) < 0.35f;
+            for (int k = 0; k < count; k++)
+            {
+                float roll = Rand(x, y, 250 + k);
+                int kind = pines ? (roll < 0.85f ? Pine : OakSmall) : roll < 0.45f ? OakSmall : roll < 0.85f ? OakLarge : Birch;
+                Trees.Add(new TreeSpot(x + 0.15f + Rand(x, y, 260 + k) * 0.7f, y + 0.3f + Rand(x, y, 270 + k) * 0.7f, kind,
+                    0.8f + Rand(x, y, 280 + k) * 0.45f, 0.76f + Rand(x, y, 290 + k) * 0.14f));
+            }
+        }
+        Trees.Sort((a, b) => a.Y.CompareTo(b.Y));
+    }
+
+    bool NextToForest(int x, int y)
+    {
+        for (int d = 0; d < 4; d++)
+        {
+            int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+            if (World.InBounds(nx, ny) && (Terrain)w.Terr[World.Idx(nx, ny)] == Terrain.Forest) return true;
+        }
+        return false;
     }
 
     /// <summary>Tells each plot which sides touch another plot, so they read as one field, and orders them back to front.</summary>
@@ -493,5 +537,7 @@ public sealed class GroundArt
 public enum Crop : byte { Wheat, Rice, Vegetables, Potatoes, Orchard, Vineyard }
 
 public readonly record struct FieldSpot(Building Plot, Crop Crop, int Edges, int Variant);
+
+public readonly record struct TreeSpot(float X, float Y, int Kind, float Size, float Shade);
 
 public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant, float Alpha = 1);

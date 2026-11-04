@@ -41,7 +41,7 @@ public static class Sprites
 
     /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
     const float HdDensity = 3;
-    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!, farmProduce = null!;
+    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!, farmProduce = null!, nature = null!;
     static Sheet buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
     static Sheet? peopleHd;
     /// <summary>Rows of the people sheet that have hand-drawn figures.</summary>
@@ -74,6 +74,7 @@ public static class Sprites
         walls = Load("walls");
         wallsCloth = Load("walls_cloth");
         farmProduce = Load("farm_produce");
+        nature = Load("nature");
         FieldArt.Init();
 
         // The hand-drawn icons are 48 px and scale down smoothly; the generated 16 px ones are doubled crisply.
@@ -220,6 +221,15 @@ public static class Sprites
     public static Texture2D? Icon(Tool tool) => icons.GetValueOrDefault(tool);
 
     /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>
+    const int NatureW = 64, NatureH = 80;
+
+    /// <summary>A tree from the top row of the nature sheet, standing at <paramref name="foot"/>.</summary>
+    public static void DrawTree(CanvasItem canvas, int kind, Vector2 foot, float height, Color tint)
+    {
+        float width = height * NatureW / NatureH;
+        canvas.DrawTextureRectRegion(nature, new Rect2(foot.X - width / 2, foot.Y - height, width, height), new Rect2(kind * NatureW, 0, NatureW, NatureH), tint);
+    }
+
     const int FarmCell = 64;
     static Rect2 FarmSource(int cell) => new(cell % 4 * FarmCell, cell / 4 * FarmCell, FarmCell, FarmCell);
 
