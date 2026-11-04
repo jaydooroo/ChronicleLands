@@ -83,7 +83,7 @@ public partial class Main : Node
         cam = new Camera2D();
         AddChild(cam);
         units = new UnitLayer { Cam = cam };
-        map = new MapView { Cam = cam };
+        map = new MapView { Cam = cam, Units = units };
         battles = new BattleLayer { Cam = cam };
         AddChild(map);
         AddChild(units);

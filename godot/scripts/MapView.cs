@@ -207,11 +207,17 @@ public partial class MapView : Node2D
 
     static Vector2 TileCenter(float x, float y) => new((x + 0.5f) * TS, (y + 0.5f) * TS);
 
-    /// <summary>World units per building sprite pixel: grows with zoom but stays readable when zoomed out.</summary>
-    public static float BuildingPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.055f, 0.4f, 2.2f) / zoom;
+    /// <summary>World units per building sprite pixel: part of the world, like the ground, but stays readable when zoomed out.</summary>
+    public static float BuildingPixel(float zoom) => Mathf.Max(TS * zoom * 0.055f, 0.4f) / zoom;
+
+    /// <summary>World units per street house sprite pixel: a house is a good deal bigger than the person living in it.</summary>
+    public static float HousePixel(float zoom) => BuildingPixel(zoom) * 1.5f;
+
+    /// <summary>World units per town building sprite pixel: the seat of a town stands over the houses around it.</summary>
+    public static float CityPixel(float zoom) => BuildingPixel(zoom) * 1.3f;
 
     /// <summary>World units per person sprite pixel.</summary>
-    public static float PersonPixel(float zoom) => Mathf.Clamp(TS * zoom * 0.032f, 0.6f, 1.6f) / zoom;
+    public static float PersonPixel(float zoom) => Mathf.Max(TS * zoom * 0.027f, 0.3f) / zoom;
 
     SpritePair Building(Chronicle.Sim.Entities.City c)
     {
@@ -224,7 +230,7 @@ public partial class MapView : Node2D
     public Rect2 CityRect(Chronicle.Sim.Entities.City c, float zoom)
     {
         var sprite = Building(c);
-        float q = BuildingPixel(zoom);
+        float q = CityPixel(zoom);
         var size = new Vector2(sprite.Width * q, sprite.Height * q);
         // A fixed drop below the tile centre, so taller hand-drawn cells don't move the town.
         var foot = TileCenter(c.X, c.Y) + new Vector2(0, 11 * q);
@@ -286,9 +292,17 @@ public partial class MapView : Node2D
             }
             var n = world.Nations[c.Nation];
             var rect = CityRect(c, zoom);
-            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), BuildingPixel(zoom), Palette.Of(n));
+            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), CityPixel(zoom), Palette.Of(n));
             if (c.Has(StructureKind.Walls))
-                Sprites.Draw(this, Sprites.Walls(n.Race), new Vector2(rect.GetCenter().X, rect.End.Y + BuildingPixel(zoom) * 2), BuildingPixel(zoom), Palette.Of(n));
+                Sprites.Draw(this, Sprites.Walls(n.Race), new Vector2(rect.GetCenter().X, rect.End.Y + CityPixel(zoom) * 2), CityPixel(zoom), Palette.Of(n));
+        }
+
+        DrawArmies(now, s, px);
+        DrawFires(now, px);
+
+        foreach (var c in world.Cities)
+        {
+            var rect = CityRect(c, zoom);
             if (siegeAt.TryGetValue(c.Id, out double st) && now - st < 1.5)
             {
                 float z = rect.Size.X / 2;
@@ -300,9 +314,6 @@ public partial class MapView : Node2D
                 }
             }
         }
-
-        DrawFires(now, px);
-        DrawArmies(now, s, px);
 
         effects.RemoveAll(e => now - e.t > 1.1);
         foreach (var (cue, t) in effects)
@@ -389,7 +400,7 @@ public partial class MapView : Node2D
         {
             var foot = new Vector2(h.X * TS, h.Y * TS);
             if (!view.HasPoint(foot)) continue;
-            Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, q, Palette.Of(world.Nations[h.Nation]), h.Alpha);
+            Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, HousePixel(zoom), Palette.Of(world.Nations[h.Nation]), h.Alpha);
         }
         // Ruins of burned cities: scorched ground, then the broken walls.
         foreach (var r in world.Ruins)
@@ -420,6 +431,65 @@ public partial class MapView : Node2D
 
     /// <summary>The soldier picked in the inspector, ringed on the ground.</summary>
     public Soldier? SelectedSoldier { get; set; }
+
+    public UnitLayer Units { get; set; } = null!;
+
+    readonly record struct Standing(SpritePair Sprite, Vector2 Foot, float Pixel, Color Cloth);
+    readonly List<Standing> standing = [];
+    int nextStanding, nextPerson;
+
+    /// <summary>
+    /// Lists the finished buildings in view by where their feet are. They have been drawn once already, under everything;
+    /// painting them again in turn with the people is what puts someone behind a house out of sight.
+    /// </summary>
+    void BeginDepth(float zoom, Rect2 view)
+    {
+        standing.Clear();
+        nextStanding = nextPerson = 0;
+        Units.BeginPeople(zoom);
+        foreach (var h in art.Houses)
+        {
+            var foot = new Vector2(h.X * TS, h.Y * TS);
+            if (h.Alpha >= 1 && view.HasPoint(foot))
+                standing.Add(new Standing(Sprites.House(h.Race, h.Variant), foot, HousePixel(zoom), Palette.Of(world.Nations[h.Nation])));
+        }
+        foreach (var c in world.Cities)
+        {
+            var n = world.Nations[c.Nation];
+            var rect = CityRect(c, zoom);
+            var foot = new Vector2(rect.GetCenter().X, rect.End.Y);
+            if (view.HasPoint(foot))
+            {
+                standing.Add(new Standing(Building(c), foot, CityPixel(zoom), Palette.Of(n)));
+                if (c.Has(StructureKind.Walls))
+                    standing.Add(new Standing(Sprites.Walls(n.Race), foot + new Vector2(0, CityPixel(zoom) * 2), CityPixel(zoom), Palette.Of(n)));
+            }
+            foreach (var st in c.Structures)
+            {
+                var at = new Vector2((st.X + 0.5f) * TS, (st.Y + 0.85f) * TS);
+                if (st.Kind != StructureKind.Walls && view.HasPoint(at))
+                    standing.Add(new Standing(Sprites.Structure(n.Race, st.Kind), at, BuildingPixel(zoom), Palette.Of(n)));
+            }
+        }
+        standing.Sort((a, b) => a.Foot.Y.CompareTo(b.Foot.Y));
+    }
+
+    /// <summary>Draws the buildings and villagers whose feet are further back than <paramref name="y"/>, back to front.</summary>
+    void DrawDepthTo(float y)
+    {
+        while (true)
+        {
+            float building = nextStanding < standing.Count ? standing[nextStanding].Foot.Y : float.PositiveInfinity;
+            float person = nextPerson < Units.PeopleCount ? Units.PersonFootY(nextPerson) : float.PositiveInfinity;
+            if (Math.Min(building, person) > y || (float.IsPositiveInfinity(building) && float.IsPositiveInfinity(person))) return;
+            if (building <= person)
+            {
+                var b = standing[nextStanding++];
+                Sprites.Draw(this, b.Sprite, b.Foot, b.Pixel, b.Cloth);
+            }
+            else Units.DrawPerson(this, nextPerson++);
+        }
+    }
 
     void DrawArmies(double now, float s, float px)
     {
@@ -458,8 +528,10 @@ public partial class MapView : Node2D
         soldierOrder.Sort((a, b) => a.Y.CompareTo(b.Y));
         armyLookup.Clear();
         foreach (var a in world.Armies) armyLookup[a.Id] = a;
+        BeginDepth(1f / px, view.Grow(TS * 3)); // tall buildings reach into view from below it
         foreach (var sd in soldierOrder)
         {
+            DrawDepthTo(sd.Y * TS);
             var n = world.Nations[sd.Nation];
             var army = sd.Army >= 0 ? armyLookup.GetValueOrDefault(sd.Army) : null;
             var foot = new Vector2(Mathf.Lerp(sd.PrevX, sd.X, Frac), Mathf.Lerp(sd.PrevY, sd.Y, Frac)) * TS;
@@ -500,6 +572,7 @@ public partial class MapView : Node2D
                 DrawRect(new Rect2(foot.X - w / 2, y, w * Mathf.Clamp(sd.Hp / sd.MaxHp, 0, 1), Math.Max(px, q)), new Color("6cd06a").Lerp(new Color("f0603f"), 1 - sd.Hp / sd.MaxHp));
             }
         }
+        DrawDepthTo(float.PositiveInfinity);
 
         // Armies at sea sail as a small fleet around their standard, bobbing on the waves.
         foreach (var a in world.Armies)
