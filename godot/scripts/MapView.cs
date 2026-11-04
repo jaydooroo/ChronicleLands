@@ -262,6 +262,8 @@ public partial class MapView : Node2D
         // A political map from afar; up close the land shows through and borders and flags carry the colours.
         // Under snow the wash is lighter still, so the snow still reads as white.
         territoryMaterial.SetShaderParameter("fill_alpha", (s >= 22 ? 0.03f : s >= 12 ? 0.07f : s >= 7 ? 0.17f : 0.3f) * (1 - winter * 0.6f));
+        territoryMaterial.SetShaderParameter("edge", Mathf.Clamp(2 / s, 0.015f, 0.14f));
+        territoryMaterial.SetShaderParameter("border_alpha", s >= 22 ? 0.5f : s >= 12 ? 0.65f : 0.88f);
 
         if (s >= 7)
         {
