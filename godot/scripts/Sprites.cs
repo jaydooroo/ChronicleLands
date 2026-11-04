@@ -31,7 +31,7 @@ public enum Role { Villager, Soldier, General }
 /// Buildings, houses, structures, ruins, ships and carts use the hand-drawn "_hd" sheets when they are there
 /// (packed by src/Chronicle.ArtGen/import_redraw.py), and the generated ones otherwise. So do people, row by row:
 /// a row the HD sheet leaves empty (later-era soldiers, for now) keeps its generated figure.
-/// The farm sheets are 4×4 grids of 64 px cells with nothing to tint, read left to right, top to bottom.
+/// The farm produce sheet is a 4×4 grid of 64 px cells with nothing to tint, read left to right, top to bottom.
 /// </summary>
 public static class Sprites
 {
@@ -41,7 +41,7 @@ public static class Sprites
 
     /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
     const float HdDensity = 3;
-    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!, farmFields = null!, farmProduce = null!;
+    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!, farmProduce = null!;
     static Sheet buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
     static Sheet? peopleHd;
     /// <summary>Rows of the people sheet that have hand-drawn figures.</summary>
@@ -73,8 +73,8 @@ public static class Sprites
         carts = LoadSheet("cart", 1, 4);
         walls = Load("walls");
         wallsCloth = Load("walls_cloth");
-        farmFields = Load("farm_fields");
         farmProduce = Load("farm_produce");
+        FieldArt.Init();
 
         // The hand-drawn icons are 48 px and scale down smoothly; the generated 16 px ones are doubled crisply.
         bool hdIcons = Exists("icons_hd");
@@ -222,10 +222,6 @@ public static class Sprites
     /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>
     const int FarmCell = 64;
     static Rect2 FarmSource(int cell) => new(cell % 4 * FarmCell, cell / 4 * FarmCell, FarmCell, FarmCell);
-
-    /// <summary>One plot from the farm fields sheet, filling <paramref name="rect"/>.</summary>
-    public static void DrawField(CanvasItem canvas, int cell, Rect2 rect, float alpha = 1) =>
-        canvas.DrawTextureRectRegion(farmFields, rect, FarmSource(cell), new Color(1, 1, 1, alpha));
 
     /// <summary>One thing from the farm produce sheet, filling <paramref name="rect"/>.</summary>
     public static void DrawProduce(CanvasItem canvas, int cell, Rect2 rect) =>

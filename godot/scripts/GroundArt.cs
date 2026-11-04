@@ -334,6 +334,22 @@ public sealed class GroundArt
             }
         }
         Houses.Sort((a, b) => a.Y.CompareTo(b.Y));
+        JoinFields();
+    }
+
+    /// <summary>Tells each plot which sides touch another plot, so they read as one field, and orders them back to front.</summary>
+    void JoinFields()
+    {
+        var plots = Fields.Select(f => World.Idx(f.Plot.X, f.Plot.Y)).ToHashSet();
+        bool Plot(int x, int y) => World.InBounds(x, y) && plots.Contains(World.Idx(x, y));
+        for (int i = 0; i < Fields.Count; i++)
+        {
+            var b = Fields[i].Plot;
+            int edges = (Plot(b.X - 1, b.Y) ? FieldArt.West : 0) | (Plot(b.X + 1, b.Y) ? FieldArt.East : 0)
+                | (Plot(b.X, b.Y - 1) ? FieldArt.North : 0) | (Plot(b.X, b.Y + 1) ? FieldArt.South : 0);
+            Fields[i] = Fields[i] with { Edges = edges };
+        }
+        Fields.Sort((a, b) => a.Plot.Y.CompareTo(b.Plot.Y));
     }
 
     /// <summary>A lived-in town: its fields, houses and building sites exactly where its people put them.</summary>
@@ -346,7 +362,7 @@ public sealed class GroundArt
             used[World.Idx(b.X, b.Y)] = 1;
             if (b.Kind == BuildingKind.Farm)
             {
-                Fields.Add(new FieldSpot(b, CropOn(b, n)));
+                Fields.Add(new FieldSpot(b, CropOn(b, n), 0, (int)(Hash(b.X, b.Y, 222) % FieldArt.Variants)));
             }
             else
             {
@@ -359,7 +375,7 @@ public sealed class GroundArt
     /// <summary>What a plot grows, fixed by where it lies: rice beside a river, fruit for sylvans, grain and vegetables elsewhere.</summary>
     Crop CropOn(Building b, Nation n)
     {
-        float roll = Rand(b.X, b.Y, 210);
+        float roll = Rand(b.X / 3, b.Y / 3, 210); // judged over a small area, so neighbours tend to sow the same crop
         if (w.RaceOf(n).Key == "sylvan") return roll < 0.7f ? Crop.Orchard : Crop.Vineyard; // sylvans tend fruit groves, not ploughed rows
         for (int d = 0; d < 4; d++)
         {
@@ -476,6 +492,6 @@ public sealed class GroundArt
 
 public enum Crop : byte { Wheat, Rice, Vegetables, Potatoes, Orchard, Vineyard }
 
-public readonly record struct FieldSpot(Building Plot, Crop Crop);
+public readonly record struct FieldSpot(Building Plot, Crop Crop, int Edges, int Variant);
 
 public readonly record struct HouseSpot(float X, float Y, int Race, int Nation, int Variant, float Alpha = 1);

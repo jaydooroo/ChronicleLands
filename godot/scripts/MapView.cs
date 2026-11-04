@@ -336,29 +336,46 @@ public partial class MapView : Node2D
     /// <summary>Where the year is, 0 to 1, for the crops; set from the weather so fields agree with the sky.</summary>
     public double SeasonPhase { get; set; }
 
-    // Cells of the farm fields sheet.
-    const int RiceSeedlings = 0, RiceGrowing = 1, RiceRipe = 2, RiceHarvested = 3, Ploughed = 4, Sprouting = 5, WheatRipe = 6,
-        WheatHarvested = 7, VegetablePatch = 8, PotatoPatch = 9, FruitOrchard = 10, GrapeVines = 11, Fallow = 13, Parched = 14;
-
-    /// <summary>What a plot looks like right now: ploughed while it is being made, gone to weeds with no farmer, parched in a famine, else its crop in season.</summary>
-    int FieldCell(FieldSpot f)
+    /// <summary>What a plot looks like right now: ploughed while it is being made, gone to weeds with no farmer, withered in a famine, else its crop in season.</summary>
+    (FieldSoil soil, FieldGrowth growth) FieldLook(FieldSpot f)
     {
         var b = f.Plot;
-        if (!b.Done) return Ploughed;
-        if (b.Worker < 0) return Fallow;
-        if (world.CityById(b.City) is { } c && c.FamineUntil > world.Year) return Parched;
+        if (!b.Done) return (FieldSoil.Earth, FieldGrowth.None);
+        if (b.Worker < 0) return (FieldSoil.Fallow, FieldGrowth.Weeds);
+        if (world.CityById(b.City) is { } c && c.FamineUntil > world.Year) return (FieldSoil.Parched, FieldGrowth.Withered);
         // Neighbours sow a little apart, so a whole valley does not turn in the same instant.
         double phase = (SeasonPhase + ((b.X * 7 + b.Y * 13) % 8) * 0.006) % 1;
         int season = phase < 2 / 12.0 ? 0 : phase < 5 / 12.0 ? 1 : phase < 8 / 12.0 ? 2 : phase < 11 / 12.0 ? 3 : 0; // winter, spring, summer, autumn, winter
         return f.Crop switch
         {
-            Crop.Wheat => season switch { 0 => Ploughed, 1 => Sprouting, 2 => WheatRipe, _ => WheatHarvested },
-            Crop.Rice => season switch { 0 => RiceHarvested, 1 => RiceSeedlings, 2 => RiceGrowing, _ => RiceRipe },
-            Crop.Vegetables => season == 0 ? Ploughed : VegetablePatch,
-            Crop.Potatoes => season == 0 ? Ploughed : PotatoPatch,
-            Crop.Orchard => FruitOrchard,
-            _ => GrapeVines,
+            Crop.Wheat => (FieldSoil.Earth, season switch { 0 => FieldGrowth.None, 1 => FieldGrowth.Sprouts, 2 => FieldGrowth.Wheat, _ => FieldGrowth.Stubble }),
+            Crop.Rice => season switch
+            {
+                0 => (FieldSoil.Mud, FieldGrowth.None),
+                1 => (FieldSoil.Paddy, FieldGrowth.RiceSeedlings),
+                2 => (FieldSoil.Paddy, FieldGrowth.RiceGrowing),
+                _ => (FieldSoil.Mud, FieldGrowth.RiceRipe),
+            },
+            Crop.Vegetables => (FieldSoil.Earth, season == 0 ? FieldGrowth.None : FieldGrowth.Vegetables),
+            Crop.Potatoes => (FieldSoil.Earth, season == 0 ? FieldGrowth.None : FieldGrowth.Potatoes),
+            Crop.Orchard => (FieldSoil.Grove, FieldGrowth.Orchard),
+            _ => (FieldSoil.Grove, FieldGrowth.Vines),
         };
+    }
+
+    /// <summary>Farmland: all the soil first, so plots join up, then the crops back to front.</summary>
+    void DrawFields(Rect2 view)
+    {
+        foreach (var f in art.Fields)
+        {
+            var plot = new Rect2(f.Plot.X * TS, f.Plot.Y * TS, TS, TS);
+            if (!f.Plot.Gone && view.Intersects(plot)) FieldArt.DrawSoil(this, FieldLook(f).soil, f.Edges, f.Variant, plot, f.Plot.Done ? 1 : 0.6f);
+        }
+        foreach (var f in art.Fields)
+        {
+            var plot = new Rect2(f.Plot.X * TS, f.Plot.Y * TS, TS, TS);
+            if (!f.Plot.Gone && view.Intersects(plot)) FieldArt.DrawCrop(this, FieldLook(f).growth, f.Variant, plot);
+        }
     }
 
     /// <summary>Street houses around cities, back to front, skipping those off screen.</summary>
@@ -367,12 +384,7 @@ public partial class MapView : Node2D
         float q = BuildingPixel(zoom);
         var half = GetViewportRect().Size / 2 / zoom;
         var view = new Rect2(Cam.GetScreenCenterPosition() - half, half * 2).Grow(TS * 2);
-        foreach (var f in art.Fields)
-        {
-            if (f.Plot.Gone) continue;
-            var plot = new Rect2(f.Plot.X * TS, f.Plot.Y * TS, TS, TS);
-            if (view.Intersects(plot)) Sprites.DrawField(this, FieldCell(f), plot, f.Plot.Done ? 1 : 0.6f);
-        }
+        DrawFields(view);
         foreach (var h in art.Houses)
         {
             var foot = new Vector2(h.X * TS, h.Y * TS);
