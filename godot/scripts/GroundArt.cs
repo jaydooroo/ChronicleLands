@@ -350,9 +350,14 @@ public sealed class GroundArt
     void RebuildTrees()
     {
         Trees.Clear();
+        var clearings = new bool[World.N]; // a town's seat is wider than its tile, and no tree should stand in front of it
+        foreach (var c in w.Cities)
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++)
+                    if (World.InBounds(c.X + dx, c.Y + dy)) clearings[World.Idx(c.X + dx, c.Y + dy)] = true;
         for (int i = 0; i < World.N; i++)
         {
-            if (used[i] != 0) continue;
+            if (used[i] != 0 || clearings[i]) continue;
             int x = i % World.W, y = i / World.W, count;
             var terrain = (Terrain)w.Terr[i];
             if (terrain == Terrain.Forest) count = 2 + (int)(Rand(x, y, 240) * 2);

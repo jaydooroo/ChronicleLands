@@ -3,22 +3,23 @@ using Godot;
 namespace ChronicleLands;
 
 /// <summary>
-/// One frame on a sprite sheet: the body region and the matching greyscale cloth region, tinted with the nation colour.
+/// One frame in the sprite atlas: the body region and the matching greyscale cloth region, tinted with the nation colour.
 /// <paramref name="Density"/> sheet pixels make one sprite pixel: 1 for the generated art, more for the hand-drawn HD art.
 /// </summary>
-public sealed record SpritePair(Texture2D Body, Texture2D Cloth, Rect2 Source, float Density = 1)
+public sealed record SpritePair(Rect2 Source, Rect2 ClothSource, float Density = 1)
 {
     public float Width => Source.Size.X / Density;
     public float Height => Source.Size.Y / Density;
 }
 
-/// <summary>A sheet in a fixed grid, with its cloth sheet.</summary>
-sealed record Sheet(Texture2D Body, Texture2D Cloth, int Cols, int Rows, float Density)
+/// <summary>A sheet in a fixed grid, with its cloth sheet, by where they lie in the atlas.</summary>
+sealed record Sheet(Rect2I Body, Rect2I Cloth, int Cols, int Rows, float Density)
 {
     public SpritePair Cell(int col, int row)
     {
-        float w = (float)Body.GetWidth() / Cols, h = (float)Body.GetHeight() / Rows;
-        return new SpritePair(Body, Cloth, new Rect2(col * w, row * h, w, h), Density);
+        float w = (float)Body.Size.X / Cols, h = (float)Body.Size.Y / Rows;
+        return new SpritePair(new Rect2(Body.Position.X + col * w, Body.Position.Y + row * h, w, h),
+            new Rect2(Cloth.Position.X + col * w, Cloth.Position.Y + row * h, w, h), Density);
     }
 }
 
@@ -32,18 +33,22 @@ public enum Role { Villager, Soldier, General }
 /// (packed by src/Chronicle.ArtGen/import_redraw.py), and the generated ones otherwise. So do people, row by row:
 /// a row the HD sheet leaves empty (later-era soldiers, for now) keeps its generated figure.
 /// The farm produce sheet is a 4×4 grid of 64 px cells with nothing to tint, read left to right, top to bottom.
+/// All of them are packed into one atlas at start-up: the renderer can only batch sprites that share a texture, and
+/// thousands of people and buildings, each drawn body and cloth, would otherwise cost a draw call apiece.
 /// </summary>
 public static class Sprites
 {
     const int Tiers = 4;
-    const int PersonW = 14, PersonH = 15, WallsW = 44, WallsH = 12, IconSize = 16, HdIconSize = 48, Roles = 3, Races = 4;
+    const int IconSize = 16, HdIconSize = 48, Roles = 3, Races = 4;
     public const int WalkFrames = 4, WindUp = 4, Strike = 5;
 
     /// <summary>Sheet pixels per sprite pixel in the HD sheets.</summary>
     const float HdDensity = 3;
-    static Texture2D people = null!, peopleCloth = null!, walls = null!, wallsCloth = null!, farmProduce = null!, nature = null!;
-    static Sheet buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
+    static Texture2D atlas = null!;
+    static readonly Dictionary<string, Rect2I> places = [];
+    static Sheet people = null!, walls = null!, buildings = null!, houses = null!, structures = null!, ruins = null!, ships = null!, carts = null!;
     static Sheet? peopleHd;
+    static Rect2I farmProduce, nature;
     /// <summary>Rows of the people sheet that have hand-drawn figures.</summary>
     static readonly HashSet<int> hdPeopleRows = [];
     static readonly Dictionary<Tool, Texture2D> icons = [];
@@ -54,27 +59,28 @@ public static class Sprites
 
     public static void Init()
     {
-        if (people != null) return;
-        people = Load("people");
-        peopleCloth = Load("people_cloth");
+        if (atlas != null) return;
+        var image = PackAtlas();
+        people = PlainSheet("people", WalkFrames + 2, Races * Tiers * Roles);
         if (Exists("people_hd"))
         {
-            peopleHd = new Sheet(Load("people_hd"), Load("people_hd_cloth"), WalkFrames + 2, Races * Tiers * Roles, HdDensity);
-            var img = peopleHd.Body.GetImage();
-            int rowH = img.GetHeight() / peopleHd.Rows;
+            peopleHd = new Sheet(places["people_hd"], places["people_hd_cloth"], WalkFrames + 2, Races * Tiers * Roles, HdDensity);
+            var body = peopleHd.Body;
+            int rowH = body.Size.Y / peopleHd.Rows;
             for (int r = 0; r < peopleHd.Rows; r++)
-                if (!img.GetRegion(new Rect2I(0, r * rowH, img.GetWidth(), rowH)).IsInvisible()) hdPeopleRows.Add(r);
+                if (!image.GetRegion(new Rect2I(body.Position.X, body.Position.Y + r * rowH, body.Size.X, rowH)).IsInvisible()) hdPeopleRows.Add(r);
         }
+        image.GenerateMipmaps();
+        atlas = ImageTexture.CreateFromImage(image);
         buildings = LoadSheet("buildings", 8, 4);
         houses = LoadSheet("houses", 3, 4);
         structures = LoadSheet("structures", 7, 4);
         ruins = LoadSheet("ruins", 1, 4);
         ships = LoadSheet("ships", 4, 4);
         carts = LoadSheet("cart", 1, 4);
-        walls = Load("walls");
-        wallsCloth = Load("walls_cloth");
-        farmProduce = Load("farm_produce");
-        nature = Load("nature");
+        walls = PlainSheet("walls", 1, Races);
+        farmProduce = places["farm_produce"];
+        nature = places["nature"];
         FieldArt.Init();
 
         // The hand-drawn icons are 48 px and scale down smoothly; the generated 16 px ones are doubled crisply.
@@ -94,8 +100,54 @@ public static class Sprites
     /// <summary>The HD sheet of that name when there is one; else the generated sheet (the cart's has a single row).</summary>
     static Sheet LoadSheet(string name, int cols, int rows)
     {
-        if (Exists(name + "_hd")) return new Sheet(Load(name + "_hd"), Load(name + "_hd_cloth"), cols, rows, HdDensity);
-        return new Sheet(Load(name), Load(name + "_cloth"), cols, name == "cart" ? 1 : rows, 1);
+        if (Exists(name + "_hd")) return new Sheet(places[name + "_hd"], places[name + "_hd_cloth"], cols, rows, HdDensity);
+        return PlainSheet(name, cols, name == "cart" ? 1 : rows);
+    }
+
+    static Sheet PlainSheet(string name, int cols, int rows) => new(places[name], places[name + "_cloth"], cols, rows, 1);
+
+    /// <summary>Lays every sheet out in rows, tallest first, with a margin so mipmaps of one never bleed into the next.</summary>
+    static Image PackAtlas()
+    {
+        const int MaxWidth = 2048, Margin = 8;
+        var names = new List<string> { "farm_produce", "nature" };
+        foreach (var plain in new[] { "people", "walls", "buildings", "houses", "structures", "ruins", "ships", "cart" })
+        {
+            names.Add(plain);
+            names.Add(plain + "_cloth");
+            if (Exists(plain + "_hd"))
+            {
+                names.Add(plain + "_hd");
+                names.Add(plain + "_hd_cloth");
+            }
+        }
+        var sheets = names.Select(name =>
+        {
+            var img = Load(name).GetImage();
+            if (img.IsCompressed()) img.Decompress();
+            img.ClearMipmaps();
+            img.Convert(Image.Format.Rgba8);
+            return (name, img);
+        }).OrderByDescending(s => s.img.GetHeight()).ToList();
+
+        int x = Margin, y = Margin, rowHeight = 0, width = 0;
+        foreach (var (name, img) in sheets)
+        {
+            if (x + img.GetWidth() + Margin > MaxWidth)
+            {
+                x = Margin;
+                y += rowHeight + Margin;
+                rowHeight = 0;
+            }
+            places[name] = new Rect2I(x, y, img.GetWidth(), img.GetHeight());
+            x += img.GetWidth() + Margin;
+            width = Math.Max(width, x);
+            rowHeight = Math.Max(rowHeight, img.GetHeight());
+        }
+        var image = Image.CreateEmpty(width, y + rowHeight + Margin, false, Image.Format.Rgba8);
+        foreach (var (name, img) in sheets)
+            image.BlitRect(img, new Rect2I(Vector2I.Zero, img.GetSize()), places[name].Position);
+        return image;
     }
 
     static bool Exists(string name) =>
@@ -125,7 +177,7 @@ public static class Sprites
             int row = (race * Tiers + tier) * Roles + (int)role;
             personCache[(race, role, frame, tier)] = s = peopleHd != null && hdPeopleRows.Contains(row)
                 ? peopleHd.Cell(frame, row)
-                : new SpritePair(people, peopleCloth, new Rect2(frame * PersonW, row * PersonH, PersonW, PersonH));
+                : people.Cell(frame, row);
         }
         return s;
     }
@@ -181,7 +233,7 @@ public static class Sprites
     {
         race = Math.Clamp(race, 0, 3);
         if (!structureCache.TryGetValue((race, -1), out var s))
-            structureCache[(race, -1)] = s = new SpritePair(walls, wallsCloth, new Rect2(0, race * WallsH, WallsW, WallsH));
+            structureCache[(race, -1)] = s = walls.Cell(0, race);
         return s;
     }
 
@@ -220,23 +272,23 @@ public static class Sprites
 
     public static Texture2D? Icon(Tool tool) => icons.GetValueOrDefault(tool);
 
-    /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>
     const int NatureW = 64, NatureH = 80;
 
     /// <summary>A tree from the top row of the nature sheet, standing at <paramref name="foot"/>.</summary>
     public static void DrawTree(CanvasItem canvas, int kind, Vector2 foot, float height, Color tint)
     {
         float width = height * NatureW / NatureH;
-        canvas.DrawTextureRectRegion(nature, new Rect2(foot.X - width / 2, foot.Y - height, width, height), new Rect2(kind * NatureW, 0, NatureW, NatureH), tint);
+        canvas.DrawTextureRectRegion(atlas, new Rect2(foot.X - width / 2, foot.Y - height, width, height),
+            new Rect2(nature.Position.X + kind * NatureW, nature.Position.Y, NatureW, NatureH), tint);
     }
 
     const int FarmCell = 64;
-    static Rect2 FarmSource(int cell) => new(cell % 4 * FarmCell, cell / 4 * FarmCell, FarmCell, FarmCell);
 
     /// <summary>One thing from the farm produce sheet, filling <paramref name="rect"/>.</summary>
     public static void DrawProduce(CanvasItem canvas, int cell, Rect2 rect) =>
-        canvas.DrawTextureRectRegion(farmProduce, rect, FarmSource(cell));
+        canvas.DrawTextureRectRegion(atlas, rect, new Rect2(farmProduce.Position.X + cell % 4 * FarmCell, farmProduce.Position.Y + cell / 4 * FarmCell, FarmCell, FarmCell));
 
+    /// <summary>Draws a sprite with its bottom centre at <paramref name="foot"/>, <paramref name="px"/> world units per sprite pixel.</summary>
     public static void Draw(CanvasItem canvas, SpritePair sprite, Vector2 foot, float px, Color cloth, float alpha = 1, bool flip = false)
     {
         if (flip)
@@ -249,7 +301,7 @@ public static class Sprites
         }
         var size = new Vector2(sprite.Width * px, sprite.Height * px);
         var rect = new Rect2(foot - new Vector2(size.X / 2, size.Y), size);
-        canvas.DrawTextureRectRegion(sprite.Cloth, rect, sprite.Source, cloth with { A = alpha });
-        canvas.DrawTextureRectRegion(sprite.Body, rect, sprite.Source, new Color(1, 1, 1, alpha));
+        canvas.DrawTextureRectRegion(atlas, rect, sprite.ClothSource, cloth with { A = alpha });
+        canvas.DrawTextureRectRegion(atlas, rect, sprite.Source, new Color(1, 1, 1, alpha));
     }
 }

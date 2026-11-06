@@ -294,11 +294,6 @@ public partial class MapView : Node2D
                 float pulse = 0.75f + 0.25f * Mathf.Sin((float)now * 3);
                 DrawArc(gr.GetCenter(), Math.Max(gr.Size.X, TS * 1.4f) * 0.75f, 0, Mathf.Tau, 40, new Color(0.94f, 0.3f, 0.22f, 0.8f * pulse), Math.Max(2 * px, TS * 0.1f));
             }
-            var n = world.Nations[c.Nation];
-            var rect = CityRect(c, zoom);
-            Sprites.Draw(this, Building(c), new Vector2(rect.GetCenter().X, rect.End.Y), CityPixel(zoom), Palette.Of(n));
-            if (c.Has(StructureKind.Walls))
-                Sprites.Draw(this, Sprites.Walls(n.Race), new Vector2(rect.GetCenter().X, rect.End.Y + CityPixel(zoom) * 2), CityPixel(zoom), Palette.Of(n));
         }
 
         DrawArmies(now, s, px);
@@ -393,7 +388,7 @@ public partial class MapView : Node2D
         }
     }
 
-    /// <summary>Street houses around cities, back to front, skipping those off screen.</summary>
+    /// <summary>What lies under everyone's feet: fields, houses still being built, and ruins. Finished buildings go in <see cref="DrawDepthTo"/>.</summary>
     void DrawHouses(float zoom)
     {
         float q = BuildingPixel(zoom);
@@ -403,7 +398,7 @@ public partial class MapView : Node2D
         foreach (var h in art.Houses)
         {
             var foot = new Vector2(h.X * TS, h.Y * TS);
-            if (!view.HasPoint(foot)) continue;
+            if (h.Alpha >= 1 || !view.HasPoint(foot)) continue;
             Sprites.Draw(this, Sprites.House(h.Race, h.Variant), foot, HousePixel(zoom), Palette.Of(world.Nations[h.Nation]), h.Alpha);
         }
         // Ruins of burned cities: scorched ground, then the broken walls.
@@ -421,16 +416,6 @@ public partial class MapView : Node2D
                 DrawCircle(foot + new Vector2(phase * TS * 0.4f - TS * 0.1f, -TS * (0.5f + phase * 1.2f)), TS * (0.06f + phase * 0.12f), new Color(0.35f, 0.33f, 0.32f, 0.3f * (1 - phase)));
             }
         }
-        // Strategic buildings (walls are drawn with their city).
-        foreach (var c in world.Cities)
-            foreach (var st in c.Structures)
-            {
-                if (st.Kind == StructureKind.Walls) continue;
-                var foot = new Vector2((st.X + 0.5f) * TS, (st.Y + 0.85f) * TS);
-                if (!view.HasPoint(foot)) continue;
-                var n = world.Nations[c.Nation];
-                Sprites.Draw(this, Sprites.Structure(n.Race, st.Kind), foot, q, Palette.Of(n));
-            }
     }
 
     /// <summary>The soldier picked in the inspector, ringed on the ground.</summary>
@@ -448,8 +433,8 @@ public partial class MapView : Node2D
     Color treeSeason = new(1, 1, 1);
 
     /// <summary>
-    /// Lists the finished buildings in view by where their feet are. They have been drawn once already, under everything;
-    /// painting them again in turn with the people is what puts someone behind a house out of sight.
+    /// Lists the finished buildings in view by where their feet are. Painting them in turn with the people
+    /// is what puts someone behind a house out of sight.
     /// </summary>
     void BeginDepth(float zoom, Rect2 view)
     {
