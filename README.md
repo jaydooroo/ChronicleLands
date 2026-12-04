@@ -8,6 +8,20 @@
 
 ![전투](docs/battle.png)
 
+## In English
+
+Chronicle Lands is an observer-style god game. Races found nations, move through eras, trade, form alliances and go to war, and the game keeps their history as a chronicle. It is a C# port of an earlier web prototype, with Godot 4 as the presentation layer. The in-game text is Korean.
+
+- **Agent simulation:** every person on the map is simulated. People eat, farm, cut wood, build houses, have children and grow old. When land runs short they leave to found new villages. With no hard cap, the world population settles between 5,000 and 10,000 through land, births and plague.
+- **Systems:** economy, diplomacy and alliances, warfare with conscripted armies and sieges, politics, and eras. The player can step in with god powers such as famine, plague, war, truce and alliance.
+- **Architecture:** the simulation is plain C# with no Godot dependency. Godot only reads the `World` to draw it and sends player actions through `World.Apply`.
+- **Deterministic:** all randomness comes from one seeded RNG (xoshiro256\*\*). A seed plus the log of god powers replays the same history, and saves store a state hash to check it.
+- **Structured events:** the simulation emits event data, and a separate layer turns it into text.
+- **Tests and tooling:** xUnit tests cover determinism, replay, save and load, and 400-year invariants. A headless runner simulates hundreds of years for balance experiments (about 20 seconds for 300 years with 8,000 people).
+- **Tech:** C# / .NET 8, Godot 4.3 (.NET), GPU shaders for territory and water, sound effects synthesized in code.
+
+Run on Windows with `.\play.ps1` (needs the .NET 8 SDK and Godot 4.3 .NET; see "필요한 것" below). Run the tests with `dotnet test`.
+
 ## 살아있는 세계
 
 - **지형**: 1칸을 8×8 픽셀로 그린다. 초원의 풀포기와 꽃, 숲의 나무, 산봉우리와 눈, 구릉, 사막의 모래 언덕과 선인장, 해안 거품이 있고, 서로 다른 지형의 경계는 섞인다. 바다는 셰이더로 물결이 반짝인다 (`GroundArt.cs`, `ground.gdshader`).
